@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## App rules
+- Job sites are reached via deep-link search URLs built in src/lib/jobs.ts; no scraping or auto-submit (sites block it).
+- Application tracker is stored in browser localStorage (src/lib/store.ts) — single-user personal tool, no accounts.

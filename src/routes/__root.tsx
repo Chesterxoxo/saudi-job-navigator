@@ -81,11 +81,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
+      { title: "وظيفتي — بحث وتقديم في السعودية" },
+      { name: "description", content: "ابحث وقدّم على وظائف المبيعات وتطوير الأعمال في كل السعودية من مكان واحد" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "وظيفتي — بحث وتقديم في السعودية" },
+      { property: "og:description", content: "ابحث وقدّم على وظائف المبيعات وتطوير الأعمال في كل السعودية من مكان واحد" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -95,6 +95,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
     ],
   }),
@@ -106,11 +108,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="ar" dir="rtl">
       <head>
         <HeadContent />
       </head>
-      <body>
+      <body className="font-sans antialiased">
         {children}
         <Scripts />
       </body>
@@ -124,7 +126,16 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <div className="mx-auto min-h-screen max-w-3xl pb-24">
+        <Outlet />
+      </div>
+      <nav className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 backdrop-blur">
+        <div className="mx-auto grid max-w-3xl grid-cols-3 text-center text-sm">
+          <Link to="/" className="py-3 text-muted-foreground" activeOptions={{ exact: true }} activeProps={{ className: "py-3 font-semibold text-primary" }}>البحث</Link>
+          <Link to="/applications" className="py-3 text-muted-foreground" activeProps={{ className: "py-3 font-semibold text-primary" }}>طلباتي</Link>
+          <Link to="/profile" className="py-3 text-muted-foreground" activeProps={{ className: "py-3 font-semibold text-primary" }}>ملفي والرسائل</Link>
+        </div>
+      </nav>
     </QueryClientProvider>
   );
 }
