@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.example.ai.FoundrySettingsStore
 import com.example.ai.FoundryJobCoach
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun AiSettingsScreen(store: FoundrySettingsStore) {
@@ -37,6 +38,9 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
+    val foundryLooksConfigured by remember(endpoint, deployment, keyExists) {
+        mutableStateOf(endpoint.trim().startsWith("https://", true) && deployment.isNotBlank() && keyExists)
+    }
     var isTesting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -68,7 +72,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
                     Text("Microsoft Foundry")
                 }
                 Text(
-                    if (provider == FoundrySettingsStore.PROVIDER_FOUNDRY && store.isFoundryConfigured()) {
+                    if (provider == FoundrySettingsStore.PROVIDER_FOUNDRY && foundryLooksConfigured) {
                         "Foundry is configured. Gemini is the automatic fallback if a Foundry request fails."
                     } else if (provider == FoundrySettingsStore.PROVIDER_FOUNDRY) {
                         "Foundry is selected but is not fully configured; Gemini will be used until the API key is saved."
@@ -85,7 +89,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
         )
         OutlinedTextField(
             value = deployment, onValueChange = { deployment = it },
-            label = { Text("Exact model deployment name") },
+            label = { Text("Exact Foundry deployment name") },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         OutlinedTextField(
@@ -151,6 +155,11 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
         ) { Text("Remove saved Foundry API key") }
 
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Enter the deployment name exactly as shown in your Foundry resource. Model catalog names and deployment names are not always the same.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             "The key is encrypted using Android Keystore and is not committed to GitHub. For public distribution, a server-side proxy is safer than a provider key stored on a client device.",
             style = MaterialTheme.typography.bodySmall,
