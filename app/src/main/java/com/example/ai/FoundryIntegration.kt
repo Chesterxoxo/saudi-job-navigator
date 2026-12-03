@@ -170,14 +170,14 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
             appendLine("Candidate name: " + userProfile.name.take(100))
             appendLine("Candidate city: " + userProfile.city.take(80))
             if (userProfile.cvSummary.isNotBlank()) appendLine("Verified candidate CV summary: " + userProfile.cvSummary.trim().take(3000))
-            if (userProfile.email.isNotBlank()) appendLine("Candidate email: " + userProfile.email.take(200))
-            if (userProfile.phone.isNotBlank()) appendLine("Candidate phone: " + userProfile.phone.take(60))
+            appendLine("Do not include phone, email, or LinkedIn contact fields; the app appends the verified signature locally.")
             appendLine("Target role: " + role.trim().ifBlank { "Sales Specialist" }.take(120))
             if (!company.isNullOrBlank()) appendLine("Target company: " + company.trim().take(120))
             if (!tailoredInsights.isNullOrBlank()) appendLine("Validated match insights: " + tailoredInsights.trim().take(1200))
             appendLine("Return only the letter text, with a professional signature block.")
         }
-        return completeTextWithCallbacks(prompt, onStartAttempt, onAccumulatedText, maxLength = 6000)
+        val draft = completeTextWithCallbacks(prompt, onStartAttempt, onAccumulatedText, maxLength = 6000)
+        return appendVerifiedContactSignature(draft, userProfile)
     }
 
     suspend fun streamOutreachMessage(
