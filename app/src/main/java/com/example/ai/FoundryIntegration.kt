@@ -62,6 +62,13 @@ class FoundrySettingsStore(context: Context) {
         if (apiKey.isNotBlank()) saveApiKey(apiKey.trim())
     }
 
+    fun selectProvider(provider: String) {
+        require(provider == PROVIDER_GEMINI || provider == PROVIDER_FOUNDRY) {
+            "Unsupported AI provider."
+        }
+        prefs.edit().putString(KEY_PROVIDER, provider).apply()
+    }
+
     fun clearApiKey() {
         prefs.edit().remove(KEY_ENCRYPTED_API_KEY).apply()
     }
