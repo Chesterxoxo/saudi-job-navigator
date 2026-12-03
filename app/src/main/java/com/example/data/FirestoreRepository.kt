@@ -275,6 +275,16 @@ class FirestoreRepository(
         return try {
             val uid = requireUserId()
             val collectionRef = db.collection("users").document(uid).collection("applications")
+            val cleanUrl = url.trim().take(1000)
+            if (cleanUrl.isNotEmpty()) {
+                val existing = collectionRef.whereEqualTo("url", cleanUrl).limit(1).get().await()
+                if (!existing.isEmpty) {
+                    return Result.failure(
+                        IllegalStateException("This job listing is already in your application tracker.")
+                    )
+                }
+            }
+
             val docRef = collectionRef.document()
             colPath = docRef.path
 
@@ -283,7 +293,7 @@ class FirestoreRepository(
                 "role" to role.trim().ifBlank { "Sales Specialist" }.take(120),
                 "source" to source.trim().ifBlank { "استيراد ذكي" }.take(80),
                 "company" to company.trim().take(120),
-                "url" to url.trim().take(1000),
+                "url" to cleanUrl,
                 "email" to email.trim().take(200),
                 "phone" to phone.trim().take(60),
                 "status" to initialStatus.key,
