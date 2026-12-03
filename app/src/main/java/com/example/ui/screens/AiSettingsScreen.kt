@@ -30,7 +30,7 @@ import com.example.ai.FoundrySettingsStore
 fun AiSettingsScreen(store: FoundrySettingsStore) {
     var endpoint by rememberSaveable { mutableStateOf(store.endpoint) }
     var deployment by rememberSaveable { mutableStateOf(store.deployment) }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
