@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.example.data.ApplicationStatus
+import com.example.data.JobApplication
+import com.example.domain.JobNavigatorCatalog
 import com.example.domain.RecommendationLanguage
 import com.example.domain.UserProfile
 import kotlinx.coroutines.CancellationException
