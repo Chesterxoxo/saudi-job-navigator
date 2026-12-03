@@ -569,10 +569,10 @@ class JobIntelligenceRouter(
         onAccumulatedText: (String) -> Unit
     ): String = withFallback(
         foundryCall = {
-            streamCoverLetter(role, company, userProfile, tailoredInsights, onStartAttempt, onAccumulatedText)
+            foundry.streamCoverLetter(role, company, userProfile, tailoredInsights, onStartAttempt, onAccumulatedText)
         },
         geminiCall = {
-            streamCoverLetter(role, company, userProfile, tailoredInsights, onStartAttempt, onAccumulatedText)
+            gemini.streamCoverLetter(role, company, userProfile, tailoredInsights, onStartAttempt, onAccumulatedText)
         }
     )
 
@@ -586,10 +586,10 @@ class JobIntelligenceRouter(
         onAccumulatedText: (String) -> Unit
     ): String = withFallback(
         foundryCall = {
-            streamOutreachMessage(role, company, source, userProfile, isFollowUp, onStartAttempt, onAccumulatedText)
+            foundry.streamOutreachMessage(role, company, source, userProfile, isFollowUp, onStartAttempt, onAccumulatedText)
         },
         geminiCall = {
-            streamOutreachMessage(role, company, source, userProfile, isFollowUp, onStartAttempt, onAccumulatedText)
+            gemini.streamOutreachMessage(role, company, source, userProfile, isFollowUp, onStartAttempt, onAccumulatedText)
         }
     )
 
@@ -599,8 +599,8 @@ class JobIntelligenceRouter(
         onStartAttempt: () -> Unit,
         onAccumulatedText: (String) -> Unit
     ): String = withFallback(
-        foundryCall = { streamCareerAdvice(question, userProfile, onStartAttempt, onAccumulatedText) },
-        geminiCall = { streamCareerAdvice(question, userProfile, onStartAttempt, onAccumulatedText) }
+        foundryCall = { foundry.streamCareerAdvice(question, userProfile, onStartAttempt, onAccumulatedText) },
+        geminiCall = { gemini.streamCareerAdvice(question, userProfile, onStartAttempt, onAccumulatedText) }
     )
 
     suspend fun generateInterviewPrep(
@@ -608,8 +608,8 @@ class JobIntelligenceRouter(
         company: String?,
         userProfile: UserProfile
     ): InterviewPrepResult = withFallback(
-        foundryCall = { generateInterviewPrep(role, company, userProfile) },
-        geminiCall = { generateInterviewPrep(role, company, userProfile) }
+        foundryCall = { foundry.generateInterviewPrep(role, company, userProfile) },
+        geminiCall = { gemini.generateInterviewPrep(role, company, userProfile) }
     )
 
     suspend fun generateSearchRecommendations(
@@ -619,8 +619,8 @@ class JobIntelligenceRouter(
         completedToday: Int,
         applications: List<JobApplication>
     ): SearchRecommendationResult = withFallback(
-        foundryCall = { generateSearchRecommendations(userProfile, selectedRoles, selectedCityId, completedToday, applications) },
-        geminiCall = { generateSearchRecommendations(userProfile, selectedRoles, selectedCityId, completedToday, applications) }
+        foundryCall = { foundry.generateSearchRecommendations(userProfile, selectedRoles, selectedCityId, completedToday, applications) },
+        geminiCall = { gemini.generateSearchRecommendations(userProfile, selectedRoles, selectedCityId, completedToday, applications) }
     )
 
     suspend fun analyzeJobMatch(
@@ -628,21 +628,21 @@ class JobIntelligenceRouter(
         targetRole: String?,
         profile: UserProfile
     ): JobMatchAnalysisResult = withFallback(
-        foundryCall = { analyzeJobMatch(jobDescription, targetRole, profile) },
-        geminiCall = { analyzeJobMatch(jobDescription, targetRole, profile) }
+        foundryCall = { foundry.analyzeJobMatch(jobDescription, targetRole, profile) },
+        geminiCall = { gemini.analyzeJobMatch(jobDescription, targetRole, profile) }
     )
 
     suspend fun analyzePipeline(
         userProfile: UserProfile,
         applications: List<JobApplication>
     ): PipelineCoachResult = withFallback(
-        foundryCall = { analyzePipeline(userProfile, applications) },
-        geminiCall = { analyzePipeline(userProfile, applications) }
+        foundryCall = { foundry.analyzePipeline(userProfile, applications) },
+        geminiCall = { gemini.analyzePipeline(userProfile, applications) }
     )
 
     suspend fun parseSharedJob(rawText: String, profile: UserProfile): ParsedJobImport = withFallback(
-        foundryCall = { parseSharedJob(rawText, profile) },
-        geminiCall = { parseSharedJob(rawText, profile) }
+        foundryCall = { foundry.parseSharedJob(rawText, profile) },
+        geminiCall = { gemini.parseSharedJob(rawText, profile) }
     )
 
     suspend fun testFoundryConnection(): String = foundry.testConnection()
