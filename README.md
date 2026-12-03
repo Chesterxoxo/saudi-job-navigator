@@ -14,7 +14,7 @@ Saudi Job Navigator is a native Android application written in Kotlin and Jetpac
 
 1. Open the **AI** tab in the app.
 2. Choose Google Gemini or Microsoft Foundry.
-3. For Foundry, check the prefilled base endpoint and deployment name against your Azure AI Foundry resource.
+3. For Foundry, keep the prefilled resource endpoint or replace it with your Foundry HTTPS endpoint, then enter the exact deployment name configured in that resource.
 4. Enter the Foundry API key and save. The key is encrypted with an Android Keystore AES-GCM key; it is never stored in the repository.
 5. If a Foundry request fails, the same task automatically falls back to Gemini.
 
