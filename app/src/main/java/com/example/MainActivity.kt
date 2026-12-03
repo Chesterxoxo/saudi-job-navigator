@@ -541,7 +541,7 @@ private fun WazifatiApp(
                 rawInputText = importInputText,
                 parseState = jobImportParseState,
                 onRawInputChange = viewModel::updateImportInputText,
-                onParseWithGemini = { viewModel.parseImportText() },
+                onParseWithAi = { viewModel.parseImportText() },
                 onSaveJob = { role, company, email, phone, url, notes, addToQueue ->
                     viewModel.saveImportedJob(role, company, email, phone, url, notes, addToQueue)
                 },
