@@ -275,6 +275,7 @@ class FirestoreRepository(
         return try {
             val uid = requireUserId()
             val collectionRef = db.collection("users").document(uid).collection("applications")
+            colPath = collectionRef.path
             val cleanUrl = url.trim().take(1000)
             if (cleanUrl.isNotEmpty()) {
                 val existing = collectionRef.whereEqualTo("url", cleanUrl).limit(1).get().await()
