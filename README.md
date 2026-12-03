@@ -7,7 +7,7 @@ Saudi Job Navigator is a native Android application written in Kotlin and Jetpac
 - **Android:** Kotlin, Jetpack Compose, Navigation Compose, AndroidX lifecycle and Credential Manager.
 - **Authentication and data:** Firebase Authentication and user-scoped Cloud Firestore documents.
 - **AI:** Firebase AI Logic / Gemini for career coaching, cover letters, interview preparation and recommendations. Microsoft Foundry is available as an additional provider for structured job import and job-match analysis.
-- **Live listings:** Optional JSearch integration. The app also supports portal deep links and manual job import.
+- **Live listings:** Optional JSearch integration. The app also supports portal deep links, manual job import, and exact-URL duplicate protection in the user-scoped application repository.
 - **Local AI credentials:** The Foundry API key is encrypted with Android Keystore and stays on the device. For a publicly distributed product, use an authenticated server-side proxy instead of shipping a provider key in a mobile client.
 
 ## AI provider setup
