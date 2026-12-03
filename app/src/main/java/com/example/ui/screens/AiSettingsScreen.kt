@@ -24,11 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.ai.FoundryJobCoach
+import com.example.ai.FoundrySettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.example.ai.FoundrySettingsStore
-import com.example.ai.FoundryJobCoach
-import kotlinx.coroutines.CancellationException
 
 @Composable
 fun AiSettingsScreen(store: FoundrySettingsStore) {
@@ -38,9 +37,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
-    val foundryLooksConfigured by remember(endpoint, deployment, keyExists) {
-        mutableStateOf(endpoint.trim().startsWith("https://", true) && deployment.isNotBlank() && keyExists)
-    }
+    val foundryLooksConfigured = endpoint.trim().startsWith("https://", true) && deployment.isNotBlank() && keyExists
     var isTesting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -136,7 +133,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            enabled = store.isFoundryConfigured() && !isTesting
+            enabled = foundryLooksConfigured && !isTesting
         ) {
             Text(if (isTesting) "Testing connection…" else "Test Foundry connection")
         }
