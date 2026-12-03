@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -38,16 +39,16 @@ class FoundrySettingsStore(context: Context) {
     val hasApiKey: Boolean get() = !prefs.getString(KEY_ENCRYPTED_API_KEY, null).isNullOrBlank()
 
     fun isFoundryConfigured(): Boolean =
-        endpoint.trim().startsWith("https://", ignoreCase = true) &&
-            deployment.isNotBlank() && readApiKey().isNotBlank()
+        isSupportedEndpoint(endpoint) && deployment.isNotBlank() && readApiKey().isNotBlank()
 
     fun hasConfigurationInputs(): Boolean =
-        endpoint.trim().startsWith("https://", ignoreCase = true) &&
-            deployment.isNotBlank() && hasApiKey
+        isSupportedEndpoint(endpoint) && deployment.isNotBlank() && hasApiKey
 
     fun save(endpoint: String, deployment: String, apiKey: String, provider: String) {
         val cleanEndpoint = endpoint.trim().trimEnd('/')
-        require(cleanEndpoint.startsWith("https://", ignoreCase = true)) { "Foundry endpoint must use HTTPS." }
+        require(isSupportedEndpoint(cleanEndpoint)) {
+            "Use an HTTPS Microsoft Foundry endpoint ending in .openai.azure.com or .services.ai.azure.com."
+        }
         require(cleanEndpoint.length <= 500) { "Endpoint is too long." }
         require(deployment.trim().isNotEmpty()) { "Enter the exact Foundry deployment name." }
         require(deployment.trim().length <= 120) { "Deployment name is too long." }
@@ -405,6 +406,9 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
                 "Foundry is not configured. Check the endpoint, exact deployment name, and API key."
             }
             val rootEndpoint = settings.endpoint.trim().trimEnd('/')
+            check(FoundrySettingsStore.isSupportedEndpoint(rootEndpoint)) {
+                "Enter a valid Microsoft Foundry HTTPS endpoint."
+            }
             val requestUrl = when {
                 rootEndpoint.endsWith("/chat/completions", true) -> rootEndpoint
                 else -> "$rootEndpoint/chat/completions"
