@@ -6,7 +6,7 @@ Saudi Job Navigator is a native Android application written in Kotlin and Jetpac
 
 - **Android:** Kotlin, Jetpack Compose, Navigation Compose, AndroidX lifecycle and Credential Manager.
 - **Authentication and data:** Firebase Authentication and user-scoped Cloud Firestore documents.
-- **AI:** Firebase AI Logic / Gemini for career coaching, cover letters, interview preparation and recommendations. Microsoft Foundry is available as an additional provider for structured job import and job-match analysis.
+- **AI:** A shared provider router can use Microsoft Foundry or Firebase AI Logic / Gemini for job import, job matching, cover letters, outreach, career advice, interview preparation, search recommendations, and application-pipeline analysis. If Foundry is selected but a request fails, Gemini is used as fallback.
 - **Live listings:** Optional JSearch integration. The app also supports portal deep links, manual job import, and exact-URL duplicate protection in the user-scoped application repository.
 - **Local AI credentials:** The Foundry API key is encrypted with Android Keystore and stays on the device. For a publicly distributed product, use an authenticated server-side proxy instead of shipping a provider key in a mobile client.
 
@@ -18,7 +18,7 @@ Saudi Job Navigator is a native Android application written in Kotlin and Jetpac
 4. Enter the Foundry API key and save. The key is encrypted with an Android Keystore AES-GCM key; it is never stored in the repository.
 5. If Foundry is unavailable, structured job import and job-match analysis automatically fall back to Gemini.
 
-The default endpoint and deployment are carried over from the previous Velocity Agent implementation. Verify the exact model deployment name in your Foundry resource before selecting Foundry.
+The resource endpoint is prefilled from the previous Velocity Agent implementation. The deployment field is intentionally blank: enter the exact deployment name shown in your Foundry resource. A model catalog name and a deployment name are not necessarily identical.
 
 ## Build requirements
 
