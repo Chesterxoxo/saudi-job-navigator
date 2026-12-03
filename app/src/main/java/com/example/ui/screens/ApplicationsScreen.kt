@@ -22,11 +22,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Email
@@ -40,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,12 +72,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ai.AiStreamState
+import com.example.ai.PipelineCoachState
 import com.example.data.ApplicationStatus
 import com.example.data.JobApplication
+import com.example.domain.ApplicationNudge
 import com.example.domain.JobNavigatorCatalog
+import com.example.domain.NudgeEvaluator
+import com.example.domain.NudgeType
+import com.example.domain.PipelineInsights
 import com.example.domain.UserProfile
 import com.example.ui.ExternalActions
 import com.example.ui.UiState
+import com.example.ui.components.PipelineInsightsCard
+import com.example.ui.components.PipelineNudgesAndCoachSection
 import com.google.firebase.Timestamp
 import java.text.DateFormat
 import java.util.Locale
@@ -81,16 +94,31 @@ fun ApplicationsScreen(
     applicationsState: UiState<List<JobApplication>>,
     userProfile: UserProfile,
     outreachAiStates: Map<String, AiStreamState>,
+    nudges: List<ApplicationNudge>,
+    nudgeByAppId: Map<String, ApplicationNudge>,
+    pipelineInsights: PipelineInsights,
+    pipelineCoachState: PipelineCoachState,
+    queuedAppIds: Set<String>,
+    queueCount: Int,
+    onOpenImportSheet: () -> Unit,
+    onOpenBatchQueue: () -> Unit,
+    onEnqueueApp: (JobApplication) -> Unit,
+    onOpenListingInAppBrowser: (JobApplication) -> Unit,
+    onAnalyzePipeline: () -> Unit,
+    onLaunchInterviewPrepForApp: (JobApplication) -> Unit,
     onGenerateOutreach: (JobApplication, Boolean) -> Unit,
     onAddManual: (company: String, role: String, email: String, phone: String, url: String) -> Unit,
     onUpdateStatus: (JobApplication, ApplicationStatus) -> Unit,
     onUpdateContact: (JobApplication, String, String) -> Unit,
+    onUpdateNotes: (JobApplication, String) -> Unit,
     onMarkContacted: (JobApplication) -> Unit,
     onDelete: (String) -> Unit,
     onStartSearching: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var selectedFilter by remember { mutableStateOf<ApplicationStatus?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var showAddForm by remember { mutableStateOf(false) }
 
     var companyInput by remember { mutableStateOf("") }
@@ -146,9 +174,17 @@ fun ApplicationsScreen(
 
         is UiState.Success -> {
             val applications = applicationsState.data
-            val filtered = remember(applications, selectedFilter) {
-                if (selectedFilter == null) applications
-                else applications.filter { it.statusEnum == selectedFilter }
+            val filtered = remember(applications, selectedFilter, searchQuery) {
+                val query = searchQuery.trim().lowercase()
+                applications.filter { app ->
+                    val statusMatches = selectedFilter == null || app.statusEnum == selectedFilter
+                    val queryMatches = query.isEmpty() ||
+                        app.company.lowercase().contains(query) ||
+                        app.role.lowercase().contains(query) ||
+                        app.source.lowercase().contains(query) ||
+                        app.notes.lowercase().contains(query)
+                    statusMatches && queryMatches
+                }
             }
 
             LazyColumn(
@@ -201,6 +237,94 @@ fun ApplicationsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Pipeline Analytics, Streak & Funnel Card
+                if (applications.isNotEmpty()) {
+                    item {
+                        PipelineInsightsCard(
+                            insights = pipelineInsights,
+                            onExportReport = {
+                                val report = NudgeEvaluator.buildPipelineShareReport(
+                                    userProfile = userProfile,
+                                    applications = applications,
+                                    insights = pipelineInsights
+                                )
+                                ExternalActions.shareText(
+                                    context = context,
+                                    subject = context.getString(R.string.export_pipeline_btn),
+                                    text = report
+                                )
+                            }
+                        )
+                    }
+                }
+
+                // Follow-Up Nudges + AI Pipeline Coach
+                if (applications.isNotEmpty()) {
+                    item {
+                        PipelineNudgesAndCoachSection(
+                            nudges = nudges,
+                            pipelineCoachState = pipelineCoachState,
+                            onConfirmApplied = { app ->
+                                onUpdateStatus(app, ApplicationStatus.APPLIED)
+                            },
+                            onDraftFollowUp = { app ->
+                                onGenerateOutreach(app, true)
+                            },
+                            onLaunchInterviewPrep = onLaunchInterviewPrepForApp,
+                            onAnalyzePipeline = onAnalyzePipeline
+                        )
+                    }
+                }
+
+                // Workflow Quick Actions: Smart Import + Guided Batch Apply Queue
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenImportSheet,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("apps_open_import_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddLink,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.import_job_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenBatchQueue,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("apps_open_queue_button"),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.batch_queue_title, queueCount),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -323,7 +447,38 @@ fun ApplicationsScreen(
                     }
                 }
 
-                // Status Filter Row
+                // Search bar & Status Filter Row
+                if (applications.isNotEmpty()) {
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { if (it.length <= 100) searchQuery = it },
+                            placeholder = { Text(stringResource(R.string.apps_search_hint)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null
+                                )
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = stringResource(R.string.cancel_btn)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("apps_search_input")
+                        )
+                    }
+                }
+
                 item {
                     Row(
                         modifier = Modifier
@@ -332,13 +487,15 @@ fun ApplicationsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterPill(
-                            label = stringResource(R.string.filter_all),
+                            label = "${stringResource(R.string.filter_all)} (${applications.size})",
                             selected = selectedFilter == null,
                             onClick = { selectedFilter = null }
                         )
                         ApplicationStatus.entries.forEach { st ->
+                            val stCount = applications.count { it.statusEnum == st }
+                            val labelWithCount = if (stCount > 0) "${st.label} ($stCount)" else st.label
                             FilterPill(
-                                label = st.label,
+                                label = labelWithCount,
                                 selected = selectedFilter == st,
                                 onClick = { selectedFilter = st }
                             )
@@ -401,10 +558,15 @@ fun ApplicationsScreen(
                         ApplicationCard(
                             app = app,
                             userProfile = userProfile,
+                            nudge = nudgeByAppId[app.id],
+                            isInQueue = app.id in queuedAppIds,
                             aiOutreachState = outreachAiStates[app.id] ?: AiStreamState.Idle,
+                            onOpenListing = { onOpenListingInAppBrowser(app) },
+                            onEnqueue = { onEnqueueApp(app) },
                             onGenerateOutreach = { isFollowUp -> onGenerateOutreach(app, isFollowUp) },
                             onUpdateStatus = { newStatus -> onUpdateStatus(app, newStatus) },
                             onUpdateContact = { email, phone -> onUpdateContact(app, email, phone) },
+                            onUpdateNotes = { notes -> onUpdateNotes(app, notes) },
                             onMarkContacted = { onMarkContacted(app) },
                             onDelete = { onDelete(app.id) }
                         )
@@ -449,10 +611,15 @@ private fun FilterPill(
 private fun ApplicationCard(
     app: JobApplication,
     userProfile: UserProfile,
+    nudge: ApplicationNudge?,
+    isInQueue: Boolean,
     aiOutreachState: AiStreamState,
+    onOpenListing: () -> Unit,
+    onEnqueue: () -> Unit,
     onGenerateOutreach: (Boolean) -> Unit,
     onUpdateStatus: (ApplicationStatus) -> Unit,
     onUpdateContact: (String, String) -> Unit,
+    onUpdateNotes: (String) -> Unit,
     onMarkContacted: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -461,10 +628,17 @@ private fun ApplicationCard(
     var statusMenuOpen by remember(app.id) { mutableStateOf(false) }
     var emailDraft by remember(app.id, app.email) { mutableStateOf(app.email) }
     var phoneDraft by remember(app.id, app.phone) { mutableStateOf(app.phone) }
+    var notesDraft by remember(app.id, app.notes) { mutableStateOf(app.notes) }
+
+    LaunchedEffect(aiOutreachState) {
+        if (aiOutreachState !is AiStreamState.Idle) {
+            contactOpen = true
+        }
+    }
 
     val displayTimestamp = app.updatedAt ?: app.createdAt ?: Timestamp.now()
     val formattedDate = remember(displayTimestamp) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("ar", "SA"))
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag("ar-SA"))
             .format(displayTimestamp.toDate())
     }
 
@@ -513,6 +687,36 @@ private fun ApplicationCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (app.notes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = app.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (nudge != null) {
+                        val badgeLabel = when (nudge.type) {
+                            NudgeType.CONFIRM_APPLIED -> stringResource(R.string.nudge_confirm_applied)
+                            NudgeType.FOLLOW_UP_DUE -> "${stringResource(R.string.nudge_followup_due)} (${nudge.daysSinceUpdate}d)"
+                            NudgeType.INTERVIEW_PREP_READY -> stringResource(R.string.nudge_interview_ready)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f)
+                        ) {
+                            Text(
+                                text = badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
 
                 Box {
@@ -568,7 +772,7 @@ private fun ApplicationCard(
             ) {
                 if (app.url.isNotBlank()) {
                     Button(
-                        onClick = { ExternalActions.openUrl(context, app.url) },
+                        onClick = onOpenListing,
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 44.dp)
@@ -586,10 +790,38 @@ private fun ApplicationCard(
                 OutlinedButton(
                     onClick = { contactOpen = !contactOpen },
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Text(stringResource(R.string.contact_btn), style = MaterialTheme.typography.labelMedium)
+                }
+
+                OutlinedButton(
+                    onClick = onEnqueue,
+                    enabled = !isInQueue,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("enqueue_app_${app.id}")
+                ) {
+                    if (!isInQueue) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = if (isInQueue) {
+                            stringResource(R.string.batch_in_queue_label)
+                        } else {
+                            stringResource(R.string.batch_add_to_queue_btn)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
+                    )
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -650,6 +882,19 @@ private fun ApplicationCard(
                             label = { Text(stringResource(R.string.company_phone_hint)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = notesDraft,
+                            onValueChange = {
+                                if (it.length <= 1000) {
+                                    notesDraft = it
+                                    onUpdateNotes(it)
+                                }
+                            },
+                            label = { Text(stringResource(R.string.notes_label)) },
+                            maxLines = 3,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         )
@@ -724,7 +969,7 @@ private fun ApplicationCard(
                             ) {
                                 OutreachButton(
                                     label = stringResource(R.string.whatsapp_btn),
-                                    icon = Icons.Default.Chat,
+                                    icon = Icons.AutoMirrored.Filled.Chat,
                                     modifier = Modifier.weight(1f),
                                     onClick = {
                                         onMarkContacted()

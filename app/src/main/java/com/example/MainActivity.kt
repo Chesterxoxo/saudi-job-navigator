@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -35,6 +36,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,7 +52,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -64,8 +69,13 @@ import com.example.ai.configureAppCheck
 import com.example.auth.authStateFlow
 import com.example.auth.signOut
 import com.example.data.FirestoreRepository
+import com.example.domain.JobNavigatorCatalog
+import com.example.ui.ExternalActions
 import com.example.ui.MainViewModel
 import com.example.ui.UiState
+import com.example.ui.components.BatchApplyQueueSheet
+import com.example.ui.components.PortalReturnDialog
+import com.example.ui.components.SmartJobImportSheet
 import com.example.ui.screens.ApplicationsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ProfileScreen
@@ -75,6 +85,9 @@ import com.example.ui.theme.WazifatiTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 private const val ROUTE_START = "start"
 private const val ROUTE_RESULTS = "results"
@@ -114,23 +127,50 @@ private val NAV_TABS = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val sharedJobText = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        extractSharedText(intent)
         enableEdgeToEdge()
 
         setContent {
             WazifatiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    AppContent()
+                    AppContent(
+                        pendingSharedText = sharedJobText.asStateFlow(),
+                        onConsumeSharedText = { sharedJobText.value = null }
+                    )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedText(intent)
+    }
+
+    private fun extractSharedText(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val type = intent.type.orEmpty()
+        if (!type.startsWith("text/")) return
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().trim()
+        val extraText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+        val combined = listOf(subject, extraText).filter { it.isNotEmpty() }.joinToString("\n")
+        if (combined.isNotEmpty()) {
+            sharedJobText.value = combined
         }
     }
 }
 
 @Composable
-private fun AppContent() {
+private fun AppContent(
+    pendingSharedText: StateFlow<String?>,
+    onConsumeSharedText: () -> Unit
+) {
     val auth = Firebase.auth
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
@@ -158,14 +198,23 @@ private fun AppContent() {
                     }
                 }
             )
-            WazifatiApp(viewModel = viewModel)
+            WazifatiApp(
+                viewModel = viewModel,
+                pendingSharedText = pendingSharedText,
+                onConsumeSharedText = onConsumeSharedText
+            )
         }
     }
 }
 
 @Composable
-private fun WazifatiApp(viewModel: MainViewModel) {
+private fun WazifatiApp(
+    viewModel: MainViewModel,
+    pendingSharedText: StateFlow<String?>,
+    onConsumeSharedText: () -> Unit
+) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -182,8 +231,43 @@ private fun WazifatiApp(viewModel: MainViewModel) {
     val interviewPrepState by viewModel.interviewPrepState.collectAsStateWithLifecycle()
     val coachAdviceState by viewModel.coachAdviceState.collectAsStateWithLifecycle()
     val outreachAiStates by viewModel.outreachAiStates.collectAsStateWithLifecycle()
+    val dailyGoalProgress by viewModel.dailyGoalProgress.collectAsStateWithLifecycle()
+    val applicationNudges by viewModel.applicationNudges.collectAsStateWithLifecycle()
+    val nudgeByAppId by viewModel.nudgeByAppId.collectAsStateWithLifecycle()
+    val pipelineInsights by viewModel.pipelineInsights.collectAsStateWithLifecycle()
+    val searchRecState by viewModel.searchRecState.collectAsStateWithLifecycle()
+    val jobMatchState by viewModel.jobMatchState.collectAsStateWithLifecycle()
+    val pipelineCoachState by viewModel.pipelineCoachState.collectAsStateWithLifecycle()
+    val activeReturnPrompt by viewModel.activeReturnPrompt.collectAsStateWithLifecycle()
+    val showImportSheet by viewModel.showImportSheet.collectAsStateWithLifecycle()
+    val importInputText by viewModel.importInputText.collectAsStateWithLifecycle()
+    val jobImportParseState by viewModel.jobImportParseState.collectAsStateWithLifecycle()
+    val liveJobFeedState by viewModel.liveJobFeedState.collectAsStateWithLifecycle()
+    val batchQueue by viewModel.batchQueue.collectAsStateWithLifecycle()
+    val showBatchQueueSheet by viewModel.showBatchQueueSheet.collectAsStateWithLifecycle()
+    val isPreparingBatch by viewModel.isPreparingBatch.collectAsStateWithLifecycle()
+    val activeGuidedQueueAppId by viewModel.activeGuidedQueueAppId.collectAsStateWithLifecycle()
+    val incomingSharedText by pendingSharedText.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(incomingSharedText) {
+        val shared = incomingSharedText
+        if (!shared.isNullOrBlank()) {
+            viewModel.onSharedTextReceived(shared)
+            onConsumeSharedText()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(mutationError) {
         val msg = mutationError
@@ -193,7 +277,9 @@ private fun WazifatiApp(viewModel: MainViewModel) {
         }
     }
 
-    val applicationsCount = (applicationsState as? UiState.Success)?.data?.size ?: 0
+    val trackedApplications = (applicationsState as? UiState.Success)?.data.orEmpty()
+    val applicationsCount = trackedApplications.size
+    val queuedAppIds = remember(batchQueue) { batchQueue.map { it.application.id }.toSet() }
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -287,7 +373,18 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                         composable(ROUTE_START) {
                             StartScreen(
                                 state = searchConfig,
+                                userName = userProfile.name,
+                                queueCount = batchQueue.size,
+                                dailyGoal = dailyGoalProgress,
+                                pipelineInsights = pipelineInsights,
+                                recommendationLang = userProfile.recommendationLang,
+                                searchRecState = searchRecState,
+                                onSelectLanguage = viewModel::setRecommendationLanguage,
+                                onGenerateRecommendations = viewModel::generateSearchRecommendations,
+                                onOpenImportSheet = { viewModel.openImportSheet() },
+                                onOpenBatchQueue = viewModel::openBatchQueueSheet,
                                 onToggleSource = viewModel::toggleSource,
+                                onEnsurePrimarySourceSelected = viewModel::ensurePrimarySourceSelected,
                                 onToggleAllSources = viewModel::toggleAllSources,
                                 onToggleRole = viewModel::toggleRole,
                                 onAddCustomRole = viewModel::addCustomRole,
@@ -304,6 +401,17 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                                 config = searchConfig,
                                 userProfile = userProfile,
                                 doneTaskKeys = doneTaskKeys,
+                                liveJobFeedState = liveJobFeedState,
+                                queueCount = batchQueue.size,
+                                onFetchLiveJobs = viewModel::fetchLiveSaudiJobs,
+                                onSaveLiveJob = viewModel::saveLiveJob,
+                                onOpenImportSheet = { viewModel.openImportSheet() },
+                                onOpenBatchQueue = viewModel::openBatchQueueSheet,
+                                onQueueTask = viewModel::queueSearchTask,
+                                onQueueAllTasks = viewModel::queueAllSearchTasks,
+                                onRecordPortalOpened = { role, source, url ->
+                                    viewModel.recordPortalOpened(role, source, url)
+                                },
                                 onBackToStart = { navController.popBackStack() },
                                 onGoToApplications = { navigateToTab(ROUTE_APPLICATIONS) },
                                 onTaskOpened = viewModel::markTaskOpened
@@ -315,10 +423,46 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                                 applicationsState = applicationsState,
                                 userProfile = userProfile,
                                 outreachAiStates = outreachAiStates,
+                                nudges = applicationNudges,
+                                nudgeByAppId = nudgeByAppId,
+                                pipelineInsights = pipelineInsights,
+                                pipelineCoachState = pipelineCoachState,
+                                queuedAppIds = queuedAppIds,
+                                queueCount = batchQueue.size,
+                                onOpenImportSheet = { viewModel.openImportSheet() },
+                                onOpenBatchQueue = viewModel::openBatchQueueSheet,
+                                onEnqueueApp = { app ->
+                                    viewModel.enqueueApplication(app)
+                                },
+                                onOpenListingInAppBrowser = { app ->
+                                    val letter = JobNavigatorCatalog.coverLetter(
+                                        role = app.role,
+                                        company = app.company.ifBlank { null },
+                                        userProfile = userProfile
+                                    )
+                                    viewModel.recordPortalOpened(
+                                        role = app.role,
+                                        sourceName = app.company.ifBlank { app.source },
+                                        url = app.url,
+                                        queueAppId = app.id
+                                    )
+                                    ExternalActions.openInAppBrowser(
+                                        context = context,
+                                        url = app.url,
+                                        coverLetterToAttach = letter,
+                                        userProfile = userProfile
+                                    )
+                                },
+                                onAnalyzePipeline = viewModel::analyzePipeline,
+                                onLaunchInterviewPrepForApp = { app ->
+                                    viewModel.generateInterviewPrep(app.role, app.company)
+                                    navigateToTab(ROUTE_PROFILE)
+                                },
                                 onGenerateOutreach = viewModel::generateOutreachMessage,
                                 onAddManual = viewModel::addManualApplication,
                                 onUpdateStatus = viewModel::updateApplicationStatus,
                                 onUpdateContact = viewModel::updateApplicationContact,
+                                onUpdateNotes = viewModel::updateApplicationNotes,
                                 onMarkContacted = viewModel::markContactedIfNeeded,
                                 onDelete = viewModel::deleteApplication,
                                 onStartSearching = { navigateToTab(ROUTE_START) }
@@ -328,12 +472,18 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                         composable(ROUTE_PROFILE) {
                             ProfileScreen(
                                 userProfile = userProfile,
+                                selectedRoles = searchConfig.selectedRoles,
+                                trackedApplications = trackedApplications,
                                 coverLetterAiState = coverLetterAiState,
                                 interviewPrepState = interviewPrepState,
                                 coachAdviceState = coachAdviceState,
+                                jobMatchState = jobMatchState,
                                 onGenerateSmartLetter = viewModel::generateSmartCoverLetter,
                                 onGenerateInterviewPrep = viewModel::generateInterviewPrep,
                                 onAskCareerCoach = viewModel::askCareerCoach,
+                                onAnalyzeJobMatch = viewModel::analyzeJobMatch,
+                                onAddSuggestedRole = viewModel::addCustomRole,
+                                onSelectLanguage = viewModel::setRecommendationLanguage,
                                 onSaveProfile = viewModel::saveUserProfile,
                                 onSignOut = {
                                     signOut(
@@ -346,6 +496,55 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                     }
                 }
             }
+        }
+
+        val returnPrompt = activeReturnPrompt
+        if (returnPrompt != null) {
+            PortalReturnDialog(
+                prompt = returnPrompt,
+                onConfirmApplied = { viewModel.confirmReturnApplied(returnPrompt) },
+                onImportJob = { viewModel.importFromReturnPrompt(returnPrompt) },
+                onDismiss = viewModel::dismissReturnPrompt
+            )
+        }
+
+        if (showImportSheet) {
+            SmartJobImportSheet(
+                rawInputText = importInputText,
+                parseState = jobImportParseState,
+                onRawInputChange = viewModel::updateImportInputText,
+                onParseWithGemini = { viewModel.parseImportText() },
+                onSaveJob = { role, company, email, phone, url, notes, addToQueue ->
+                    viewModel.saveImportedJob(role, company, email, phone, url, notes, addToQueue)
+                },
+                onDismiss = viewModel::closeImportSheet
+            )
+        }
+
+        if (showBatchQueueSheet) {
+            BatchApplyQueueSheet(
+                queue = batchQueue,
+                isPreparingBatch = isPreparingBatch,
+                activeGuidedAppId = activeGuidedQueueAppId,
+                userProfile = userProfile,
+                onEnqueueAllOpened = viewModel::enqueueAllOpened,
+                onPrepareAll = viewModel::prepareBatchApplyQueue,
+                onStartGuidedNext = viewModel::startNextGuidedStep,
+                onSelectGuidedItem = viewModel::startGuidedStepFor,
+                onRecordPortalOpened = { role, source, url, appId ->
+                    viewModel.recordPortalOpened(
+                        role = role,
+                        sourceName = source,
+                        url = url,
+                        isQueueStep = true,
+                        queueAppId = appId
+                    )
+                },
+                onMarkItemSubmitted = viewModel::markGuidedItemSubmitted,
+                onSkipItem = viewModel::skipGuidedItem,
+                onRemoveItem = viewModel::removeFromQueue,
+                onDismiss = viewModel::closeBatchQueueSheet
+            )
         }
     }
 }

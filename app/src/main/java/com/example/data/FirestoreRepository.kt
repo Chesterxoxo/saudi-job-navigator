@@ -97,6 +97,9 @@ class FirestoreRepository(
                     "linkedin" to JobNavigatorCatalog.profile.linkedin.take(300),
                     "city" to JobNavigatorCatalog.profile.city.take(100),
                     "customRoles" to emptyList<String>(),
+                    "cvSummary" to "",
+                    "dailyGoalTarget" to 5,
+                    "recommendationLang" to "bilingual",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -116,13 +119,17 @@ class FirestoreRepository(
         phone: String,
         email: String,
         linkedin: String,
-        city: String
+        city: String,
+        cvSummary: String,
+        dailyGoalTarget: Int,
+        recommendationLang: String
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
+            val safeLang = if (recommendationLang in listOf("bilingual", "ar", "en")) recommendationLang else "bilingual"
             docRef.update(
                 mapOf(
                     "name" to name.trim().take(100),
@@ -130,6 +137,31 @@ class FirestoreRepository(
                     "email" to email.trim().take(200),
                     "linkedin" to linkedin.trim().take(300),
                     "city" to city.trim().take(100),
+                    "cvSummary" to cvSummary.trim().take(3000),
+                    "dailyGoalTarget" to dailyGoalTarget.coerceIn(1, 25),
+                    "recommendationLang" to safeLang,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateRecommendationLanguage(languageKey: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            val safeLang = if (languageKey in listOf("bilingual", "ar", "en")) languageKey else "bilingual"
+            docRef.update(
+                mapOf(
+                    "recommendationLang" to safeLang,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -217,7 +249,28 @@ class FirestoreRepository(
         email: String,
         phone: String,
         url: String
-    ): Result<Unit> {
+    ): Result<Unit> =
+        addImportedApplication(
+            company = company,
+            role = role,
+            email = email,
+            phone = phone,
+            url = url,
+            source = "يدوي",
+            notes = "",
+            initialStatus = ApplicationStatus.APPLIED
+        ).map { }
+
+    suspend fun addImportedApplication(
+        company: String,
+        role: String,
+        email: String,
+        phone: String,
+        url: String,
+        source: String = "استيراد ذكي",
+        notes: String = "",
+        initialStatus: ApplicationStatus = ApplicationStatus.OPENED
+    ): Result<String> {
         var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications"
         return try {
             val uid = requireUserId()
@@ -228,18 +281,18 @@ class FirestoreRepository(
             val payload = mapOf(
                 "userId" to uid,
                 "role" to role.trim().ifBlank { "Sales Specialist" }.take(120),
-                "source" to "يدوي",
+                "source" to source.trim().ifBlank { "استيراد ذكي" }.take(80),
                 "company" to company.trim().take(120),
                 "url" to url.trim().take(1000),
                 "email" to email.trim().take(200),
                 "phone" to phone.trim().take(60),
-                "status" to ApplicationStatus.APPLIED.key,
-                "notes" to "",
+                "status" to initialStatus.key,
+                "notes" to notes.trim().take(1000),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            Result.success(Unit)
+            Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -290,6 +343,32 @@ class FirestoreRepository(
                 mapOf(
                     "email" to email.trim().take(200),
                     "phone" to phone.trim().take(60),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateApplicationNotes(
+        applicationId: String,
+        notes: String
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
+        return try {
+            val uid = requireUserId()
+            require(applicationId.isNotBlank()) { "Application ID must not be blank" }
+            val docRef = db.collection("users").document(uid)
+                .collection("applications").document(applicationId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "notes" to notes.trim().take(1000),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

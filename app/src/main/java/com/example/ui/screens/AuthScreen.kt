@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -61,6 +68,9 @@ fun AuthScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    val primaryGlow = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+    val goldGlow = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
+
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
@@ -82,6 +92,18 @@ fun AuthScreen(
         Box(
             modifier = modifier
                 .fillMaxSize()
+                .drawBehind {
+                    drawCircle(
+                        color = primaryGlow,
+                        radius = size.minDimension * 0.48f,
+                        center = Offset(size.width * 0.85f, size.height * 0.16f)
+                    )
+                    drawCircle(
+                        color = goldGlow,
+                        radius = size.minDimension * 0.36f,
+                        center = Offset(size.width * 0.14f, size.height * 0.78f)
+                    )
+                }
                 .padding(innerPadding)
                 .padding(24.dp),
             contentAlignment = Alignment.Center
@@ -96,7 +118,8 @@ fun AuthScreen(
                 Surface(
                     shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 6.dp,
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f)),
                     modifier = Modifier.size(104.dp)
                 ) {
                     Image(
@@ -109,7 +132,7 @@ fun AuthScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
                 Text(
                     text = stringResource(R.string.auth_title),
@@ -118,7 +141,7 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = stringResource(R.string.auth_subtitle),
@@ -127,7 +150,34 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AuthFeatureRow(
+                            icon = Icons.Default.Language,
+                            text = stringResource(R.string.auth_feature_browser)
+                        )
+                        AuthFeatureRow(
+                            icon = Icons.Default.AutoAwesome,
+                            text = stringResource(R.string.auth_feature_ai)
+                        )
+                        AuthFeatureRow(
+                            icon = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                            text = stringResource(R.string.auth_feature_sync)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
 
                 if (errorMessage != null) {
                     Surface(
@@ -209,5 +259,38 @@ fun AuthScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AuthFeatureRow(
+    icon: ImageVector,
+    text: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

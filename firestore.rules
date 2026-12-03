@@ -37,7 +37,10 @@ service cloud.firestore {
                data.customRoles is list &&
                data.customRoles.size() <= 25 &&
                (data.customRoles.size() == 0 || data.customRoles[0] is string)
-             ));
+             )) &&
+             (!('cvSummary' in data) || (data.cvSummary is string && data.cvSummary.size() <= 3000)) &&
+             (!('dailyGoalTarget' in data) || (data.dailyGoalTarget is int && data.dailyGoalTarget >= 1 && data.dailyGoalTarget <= 25)) &&
+             (!('recommendationLang' in data) || (data.recommendationLang is string && data.recommendationLang in ['bilingual', 'ar', 'en']));
     }
 
     function isValidJobApplication(data) {
@@ -59,7 +62,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().keys().hasAll(['userId', 'name', 'phone', 'email', 'linkedin', 'city', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'cvSummary', 'dailyGoalTarget', 'recommendationLang', 'createdAt', 'updatedAt']) &&
                        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
                        isValidUserProfile(incoming());
@@ -70,7 +73,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'cvSummary', 'dailyGoalTarget', 'recommendationLang', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(userId);
 

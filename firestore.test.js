@@ -80,11 +80,28 @@ test("Authenticated owner can create, update, and delete own profile, and list i
   await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
   await assertFails(aliceDb.collection("users").get());
 
-  // Valid partial update
+  // Valid partial update including recommendation preferences
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       city: "Riyadh",
+      cvSummary: "7 years in B2B SaaS and Telecom sales across Saudi Arabia.",
+      dailyGoalTarget: 6,
+      recommendationLang: "bilingual",
       updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Reject invalid dailyGoalTarget and recommendationLang
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      dailyGoalTarget: 100,
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      recommendationLang: "fr",
+      updatedAt: new Date(Date.now() - 700),
     })
   );
 

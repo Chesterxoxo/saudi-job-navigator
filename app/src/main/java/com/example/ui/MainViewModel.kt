@@ -6,11 +6,23 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.AiStreamState
 import com.example.ai.GeminiJobCoach
 import com.example.ai.InterviewPrepState
+import com.example.ai.JobImportParseState
+import com.example.ai.JobMatchState
+import com.example.ai.PipelineCoachState
+import com.example.ai.SearchRecommendationState
 import com.example.data.ApplicationStatus
 import com.example.data.FirestoreRepository
 import com.example.data.JobApplication
+import com.example.data.JobSearchClient
+import com.example.data.LiveJobFeedState
+import com.example.data.LiveJobListing
 import com.example.data.UserProfileDoc
+import com.example.domain.ApplicationNudge
+import com.example.domain.DailyGoalProgress
 import com.example.domain.JobNavigatorCatalog
+import com.example.domain.NudgeEvaluator
+import com.example.domain.PipelineInsights
+import com.example.domain.RecommendationLanguage
 import com.example.domain.UserProfile
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -21,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -39,12 +52,36 @@ data class SearchConfigState(
     val selectedCityId: String = "all"
 )
 
+data class PendingPortalReturn(
+    val role: String,
+    val sourceName: String,
+    val url: String,
+    val isQueueStep: Boolean = false,
+    val queueAppId: String? = null
+)
+
+enum class QueueItemStatus(val label: String) {
+    PENDING_AI("بانتظار التجهيز"),
+    PREPARING("جارٍ تجهيز الرسالة…"),
+    READY("جاهز للتقديم"),
+    SUBMITTED("تم التقديم ✓"),
+    SKIPPED("تم التخطي")
+}
+
+data class BatchQueueItem(
+    val application: JobApplication,
+    val tailoredLetter: String = "",
+    val status: QueueItemStatus = QueueItemStatus.PENDING_AI,
+    val error: String? = null
+)
+
 class MainViewModel(
     private val repository: FirestoreRepository,
     private val currentUserId: String,
     private val userDisplayName: String,
     private val userEmail: String,
-    private val aiCoach: GeminiJobCoach = GeminiJobCoach()
+    private val aiCoach: GeminiJobCoach = GeminiJobCoach(),
+    private val jobSearchClient: JobSearchClient = JobSearchClient()
 ) : ViewModel() {
 
     private val _searchConfig = MutableStateFlow(SearchConfigState())
@@ -68,9 +105,52 @@ class MainViewModel(
     private val _outreachAiStates = MutableStateFlow<Map<String, AiStreamState>>(emptyMap())
     val outreachAiStates: StateFlow<Map<String, AiStreamState>> = _outreachAiStates.asStateFlow()
 
+    private val _searchRecState = MutableStateFlow<SearchRecommendationState>(SearchRecommendationState.Idle)
+    val searchRecState: StateFlow<SearchRecommendationState> = _searchRecState.asStateFlow()
+
+    private val _jobMatchState = MutableStateFlow<JobMatchState>(JobMatchState.Idle)
+    val jobMatchState: StateFlow<JobMatchState> = _jobMatchState.asStateFlow()
+
+    private val _pipelineCoachState = MutableStateFlow<PipelineCoachState>(PipelineCoachState.Idle)
+    val pipelineCoachState: StateFlow<PipelineCoachState> = _pipelineCoachState.asStateFlow()
+
+    private val _pendingPortalReturn = MutableStateFlow<PendingPortalReturn?>(null)
+    private val _activeReturnPrompt = MutableStateFlow<PendingPortalReturn?>(null)
+    val activeReturnPrompt: StateFlow<PendingPortalReturn?> = _activeReturnPrompt.asStateFlow()
+
+    private val _showImportSheet = MutableStateFlow(false)
+    val showImportSheet: StateFlow<Boolean> = _showImportSheet.asStateFlow()
+
+    private val _importInputText = MutableStateFlow("")
+    val importInputText: StateFlow<String> = _importInputText.asStateFlow()
+
+    private val _jobImportParseState = MutableStateFlow<JobImportParseState>(JobImportParseState.Idle)
+    val jobImportParseState: StateFlow<JobImportParseState> = _jobImportParseState.asStateFlow()
+
+    private val _liveJobFeedState = MutableStateFlow<LiveJobFeedState>(LiveJobFeedState.Idle)
+    val liveJobFeedState: StateFlow<LiveJobFeedState> = _liveJobFeedState.asStateFlow()
+
+    private val _batchQueue = MutableStateFlow<List<BatchQueueItem>>(emptyList())
+    val batchQueue: StateFlow<List<BatchQueueItem>> = _batchQueue.asStateFlow()
+
+    private val _showBatchQueueSheet = MutableStateFlow(false)
+    val showBatchQueueSheet: StateFlow<Boolean> = _showBatchQueueSheet.asStateFlow()
+
+    private val _isPreparingBatch = MutableStateFlow(false)
+    val isPreparingBatch: StateFlow<Boolean> = _isPreparingBatch.asStateFlow()
+
+    private val _activeGuidedQueueAppId = MutableStateFlow<String?>(null)
+    val activeGuidedQueueAppId: StateFlow<String?> = _activeGuidedQueueAppId.asStateFlow()
+
     private var coverLetterJob: Job? = null
     private var interviewPrepJob: Job? = null
     private var coachAdviceJob: Job? = null
+    private var searchRecJob: Job? = null
+    private var jobMatchJob: Job? = null
+    private var pipelineCoachJob: Job? = null
+    private var jobImportJob: Job? = null
+    private var liveFeedJob: Job? = null
+    private var batchPrepJob: Job? = null
     private val outreachJobs = mutableMapOf<String, Job>()
 
     val applicationsState: StateFlow<UiState<List<JobApplication>>> =
@@ -100,7 +180,10 @@ class MainViewModel(
                         phone = doc.phone,
                         email = doc.email.ifBlank { userEmail.ifBlank { JobNavigatorCatalog.profile.email } },
                         linkedin = doc.linkedin,
-                        city = doc.city.ifBlank { JobNavigatorCatalog.profile.city }
+                        city = doc.city.ifBlank { JobNavigatorCatalog.profile.city },
+                        cvSummary = doc.cvSummary,
+                        dailyGoalTarget = doc.dailyGoalTarget.coerceIn(1, 25),
+                        recommendationLang = RecommendationLanguage.fromKey(doc.recommendationLang)
                     )
                 } else {
                     defaultProfile()
@@ -119,6 +202,45 @@ class MainViewModel(
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
                 initialValue = defaultProfile()
             )
+
+    val dailyGoalProgress: StateFlow<DailyGoalProgress> =
+        combine(applicationsState, userProfile) { appsState, profile ->
+            val apps = (appsState as? UiState.Success)?.data.orEmpty()
+            NudgeEvaluator.computeDailyGoal(apps, profile.dailyGoalTarget)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = DailyGoalProgress(completedToday = 0, target = 5, progressFraction = 0f)
+        )
+
+    val applicationNudges: StateFlow<List<ApplicationNudge>> =
+        applicationsState.map { state ->
+            val apps = (state as? UiState.Success)?.data.orEmpty()
+            NudgeEvaluator.evaluateApplicationNudges(apps)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyList()
+        )
+
+    val nudgeByAppId: StateFlow<Map<String, ApplicationNudge>> =
+        applicationNudges.map { list ->
+            list.associateBy { it.application.id }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
+
+    val pipelineInsights: StateFlow<PipelineInsights> =
+        applicationsState.map { state ->
+            val apps = (state as? UiState.Success)?.data.orEmpty()
+            NudgeEvaluator.computePipelineInsights(apps)
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = PipelineInsights()
+        )
 
     init {
         viewModelScope.launch {
@@ -152,6 +274,14 @@ class MainViewModel(
 
     fun clearMutationError() {
         _mutationError.value = null
+    }
+
+    fun ensurePrimarySourceSelected(sourceId: String) {
+        if (JobNavigatorCatalog.primarySources.none { it.id == sourceId }) return
+        _searchConfig.update { state ->
+            if (sourceId in state.selectedSourceIds) state
+            else state.copy(selectedSourceIds = state.selectedSourceIds + sourceId)
+        }
     }
 
     fun toggleSource(sourceId: String) {
@@ -224,6 +354,7 @@ class MainViewModel(
 
     fun markTaskOpened(taskKey: String, role: String, sourceName: String, url: String) {
         _doneTaskKeys.update { it + taskKey }
+        recordPortalOpened(role = role, sourceName = sourceName, url = url)
         viewModelScope.launch {
             val result = repository.addIfUrlNotTracked(
                 role = role,
@@ -234,6 +365,68 @@ class MainViewModel(
                 _mutationError.value = err.localizedMessage ?: "تعذر حفظ البحث في السحابة"
             }
         }
+    }
+
+    fun recordPortalOpened(
+        role: String,
+        sourceName: String,
+        url: String,
+        isQueueStep: Boolean = false,
+        queueAppId: String? = null
+    ) {
+        _pendingPortalReturn.value = PendingPortalReturn(
+            role = role,
+            sourceName = sourceName,
+            url = url,
+            isQueueStep = isQueueStep,
+            queueAppId = queueAppId
+        )
+    }
+
+    fun onAppResumed() {
+        val pending = _pendingPortalReturn.value ?: return
+        _pendingPortalReturn.value = null
+        _activeReturnPrompt.value = pending
+    }
+
+    fun dismissReturnPrompt() {
+        _activeReturnPrompt.value = null
+    }
+
+    fun confirmReturnApplied(prompt: PendingPortalReturn) {
+        _activeReturnPrompt.value = null
+        if (prompt.isQueueStep && !prompt.queueAppId.isNullOrBlank()) {
+            markGuidedItemSubmitted(prompt.queueAppId)
+            return
+        }
+        viewModelScope.launch {
+            val apps = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+            val matching = apps.firstOrNull { app ->
+                (!prompt.queueAppId.isNullOrBlank() && app.id == prompt.queueAppId) ||
+                    (prompt.url.isNotBlank() && app.url.trim() == prompt.url.trim())
+            }
+            val result = if (matching != null && matching.id.isNotBlank()) {
+                repository.updateApplicationStatus(matching.id, ApplicationStatus.APPLIED)
+            } else {
+                repository.addImportedApplication(
+                    company = "",
+                    role = prompt.role,
+                    email = "",
+                    phone = "",
+                    url = prompt.url,
+                    source = prompt.sourceName,
+                    initialStatus = ApplicationStatus.APPLIED
+                ).map { }
+            }
+            result.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر تأكيد التقديم"
+            }
+        }
+    }
+
+    fun importFromReturnPrompt(prompt: PendingPortalReturn) {
+        _activeReturnPrompt.value = null
+        openImportSheet(prefillText = prompt.url)
     }
 
     fun addManualApplication(
@@ -281,6 +474,99 @@ class MainViewModel(
         }
     }
 
+    fun updateApplicationNotes(application: JobApplication, notes: String) {
+        if (application.id.isBlank()) return
+        val cleanNotes = notes.trim().take(1000)
+        if (cleanNotes == application.notes) return
+        viewModelScope.launch {
+            val result = repository.updateApplicationNotes(application.id, cleanNotes)
+            result.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر حفظ الملاحظات"
+            }
+        }
+    }
+
+    fun queueSearchTask(role: String, sourceName: String, url: String) {
+        viewModelScope.launch {
+            val existing = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+                .firstOrNull { it.url.trim() == url.trim() && it.id.isNotBlank() }
+            if (existing != null) {
+                enqueueApplication(existing)
+                return@launch
+            }
+            val result = repository.addImportedApplication(
+                company = "",
+                role = role,
+                email = "",
+                phone = "",
+                url = url,
+                source = sourceName,
+                notes = "",
+                initialStatus = ApplicationStatus.OPENED
+            )
+            result.onSuccess { docId ->
+                enqueueApplication(
+                    JobApplication(
+                        id = docId,
+                        userId = currentUserId,
+                        role = role,
+                        source = sourceName,
+                        company = "",
+                        url = url,
+                        status = ApplicationStatus.OPENED.key
+                    )
+                )
+            }.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر إضافة البحث للطابور"
+            }
+        }
+    }
+
+    fun queueAllSearchTasks(tasks: List<Triple<String, String, String>>) {
+        if (tasks.isEmpty()) return
+        viewModelScope.launch {
+            val existingByUrl = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+                .filter { it.url.isNotBlank() && it.id.isNotBlank() }
+                .associateBy { it.url.trim() }
+
+            val remainingSlots = (10 - _batchQueue.value.size).coerceAtLeast(0)
+            for ((role, sourceName, url) in tasks.take(remainingSlots.coerceAtLeast(1))) {
+                if (_batchQueue.value.size >= 10) break
+                val trimmedUrl = url.trim()
+                val existing = existingByUrl[trimmedUrl]
+                if (existing != null) {
+                    enqueueApplication(existing)
+                } else {
+                    val result = repository.addImportedApplication(
+                        company = "",
+                        role = role,
+                        email = "",
+                        phone = "",
+                        url = trimmedUrl,
+                        source = sourceName,
+                        notes = "",
+                        initialStatus = ApplicationStatus.OPENED
+                    )
+                    result.onSuccess { docId ->
+                        enqueueApplication(
+                            JobApplication(
+                                id = docId,
+                                userId = currentUserId,
+                                role = role,
+                                source = sourceName,
+                                company = "",
+                                url = trimmedUrl,
+                                status = ApplicationStatus.OPENED.key
+                            )
+                        )
+                    }.onFailure { err ->
+                        _mutationError.value = err.localizedMessage ?: "تعذر إضافة البحث للطابور"
+                    }
+                }
+            }
+        }
+    }
+
     fun markContactedIfNeeded(application: JobApplication) {
         val current = application.statusEnum
         if (current == ApplicationStatus.OPENED || current == ApplicationStatus.APPLIED) {
@@ -303,7 +589,10 @@ class MainViewModel(
         phone: String,
         email: String,
         linkedin: String,
-        city: String
+        city: String,
+        cvSummary: String,
+        dailyGoalTarget: Int,
+        recommendationLang: RecommendationLanguage
     ) {
         viewModelScope.launch {
             val result = repository.updateUserProfile(
@@ -311,7 +600,10 @@ class MainViewModel(
                 phone = phone,
                 email = email,
                 linkedin = linkedin,
-                city = city
+                city = city,
+                cvSummary = cvSummary,
+                dailyGoalTarget = dailyGoalTarget,
+                recommendationLang = recommendationLang.key
             )
             result.onFailure { err ->
                 _mutationError.value = err.localizedMessage ?: "تعذر حفظ الملف الشخصي"
@@ -319,7 +611,20 @@ class MainViewModel(
         }
     }
 
-    fun generateSmartCoverLetter(role: String, company: String) {
+    fun setRecommendationLanguage(language: RecommendationLanguage) {
+        viewModelScope.launch {
+            val result = repository.updateRecommendationLanguage(language.key)
+            result.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر حفظ لغة التوصيات"
+            }
+        }
+    }
+
+    fun generateSmartCoverLetter(
+        role: String,
+        company: String,
+        tailoredInsights: String? = null
+    ) {
         coverLetterJob?.cancel()
         coverLetterJob = viewModelScope.launch {
             _coverLetterAiState.value = AiStreamState.Loading
@@ -328,6 +633,7 @@ class MainViewModel(
                     role = role,
                     company = company,
                     userProfile = userProfile.value,
+                    tailoredInsights = tailoredInsights,
                     onStartAttempt = { _coverLetterAiState.value = AiStreamState.Loading },
                     onAccumulatedText = { partial ->
                         _coverLetterAiState.value = AiStreamState.Streaming(partial)
@@ -456,6 +762,399 @@ class MainViewModel(
                     it + (appId to AiStreamState.Error(e.localizedMessage ?: "تعذر صياغة الرسالة الذكية."))
                 }
             }
+        }
+    }
+
+    fun generateSearchRecommendations() {
+        searchRecJob?.cancel()
+        searchRecJob = viewModelScope.launch {
+            _searchRecState.value = SearchRecommendationState.Loading
+            try {
+                val apps = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+                val result = aiCoach.generateSearchRecommendations(
+                    userProfile = userProfile.value,
+                    selectedRoles = searchConfig.value.selectedRoles,
+                    selectedCityId = searchConfig.value.selectedCityId,
+                    completedToday = dailyGoalProgress.value.completedToday,
+                    applications = apps
+                )
+                _searchRecState.value = SearchRecommendationState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Search recommendations timed out", e)
+                _searchRecState.value = SearchRecommendationState.Error("انتهت مهلة التوصيات. يرجى المحاولة مرة أخرى.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Search recommendations failed", e)
+                _searchRecState.value = SearchRecommendationState.Error(
+                    e.localizedMessage ?: "تعذر توليد التوصيات الذكية."
+                )
+            }
+        }
+    }
+
+    fun analyzeJobMatch(jobDescription: String, targetRole: String?) {
+        val cleanJd = jobDescription.trim()
+        if (cleanJd.isEmpty()) return
+        jobMatchJob?.cancel()
+        jobMatchJob = viewModelScope.launch {
+            _jobMatchState.value = JobMatchState.Loading
+            try {
+                val result = aiCoach.analyzeJobMatch(
+                    jobDescription = cleanJd,
+                    targetRole = targetRole,
+                    userProfile = userProfile.value
+                )
+                _jobMatchState.value = JobMatchState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Job match analysis timed out", e)
+                _jobMatchState.value = JobMatchState.Error("انتهت مهلة تحليل التوافق. يرجى المحاولة مرة أخرى.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Job match analysis failed", e)
+                _jobMatchState.value = JobMatchState.Error(
+                    e.localizedMessage ?: "تعذر تحليل التوافق مع الوظيفة."
+                )
+            }
+        }
+    }
+
+    fun analyzePipeline() {
+        pipelineCoachJob?.cancel()
+        pipelineCoachJob = viewModelScope.launch {
+            _pipelineCoachState.value = PipelineCoachState.Loading
+            try {
+                val apps = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+                val result = aiCoach.analyzePipeline(
+                    userProfile = userProfile.value,
+                    applications = apps
+                )
+                _pipelineCoachState.value = PipelineCoachState.Success(result)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Pipeline analysis timed out", e)
+                _pipelineCoachState.value = PipelineCoachState.Error("انتهت مهلة تحليل الطلبات. يرجى المحاولة مرة أخرى.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Pipeline analysis failed", e)
+                _pipelineCoachState.value = PipelineCoachState.Error(
+                    e.localizedMessage ?: "تعذر تحليل مسار الطلبات."
+                )
+            }
+        }
+    }
+
+    fun onSharedTextReceived(sharedText: String) {
+        val clean = sharedText.trim()
+        if (clean.isEmpty()) return
+        openImportSheet(prefillText = clean)
+        parseImportText(clean)
+    }
+
+    fun openImportSheet(prefillText: String = "") {
+        _importInputText.value = prefillText
+        _jobImportParseState.value = JobImportParseState.Idle
+        _showImportSheet.value = true
+    }
+
+    fun closeImportSheet() {
+        _showImportSheet.value = false
+    }
+
+    fun updateImportInputText(text: String) {
+        _importInputText.value = text
+    }
+
+    fun parseImportText(rawText: String = _importInputText.value) {
+        val clean = rawText.trim()
+        if (clean.isEmpty()) return
+        jobImportJob?.cancel()
+        jobImportJob = viewModelScope.launch {
+            _jobImportParseState.value = JobImportParseState.Loading
+            try {
+                val parsed = aiCoach.parseSharedJob(
+                    rawText = clean,
+                    userProfile = userProfile.value
+                )
+                _jobImportParseState.value = JobImportParseState.Success(parsed)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Job import parsing timed out", e)
+                _jobImportParseState.value = JobImportParseState.Error("انتهت مهلة استخراج بيانات الوظيفة.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Job import parsing failed", e)
+                _jobImportParseState.value = JobImportParseState.Error(
+                    e.localizedMessage ?: "تعذر استخراج بيانات الوظيفة."
+                )
+            }
+        }
+    }
+
+    fun saveImportedJob(
+        role: String,
+        company: String,
+        email: String,
+        phone: String,
+        url: String,
+        notes: String,
+        addToQueue: Boolean
+    ) {
+        val cleanRole = role.trim().ifBlank { "Sales Specialist" }
+        val cleanCompany = company.trim()
+        val cleanUrl = url.trim()
+        val cleanEmail = email.trim()
+        val cleanPhone = phone.trim()
+        val cleanNotes = notes.trim()
+        val sourceLabel = inferSourceFromUrl(cleanUrl)
+        val initialStatus = if (addToQueue) ApplicationStatus.OPENED else ApplicationStatus.APPLIED
+
+        viewModelScope.launch {
+            val result = repository.addImportedApplication(
+                company = cleanCompany,
+                role = cleanRole,
+                email = cleanEmail,
+                phone = cleanPhone,
+                url = cleanUrl,
+                source = sourceLabel,
+                notes = cleanNotes,
+                initialStatus = initialStatus
+            )
+            result.onSuccess { docId ->
+                _showImportSheet.value = false
+                if (addToQueue) {
+                    val queuedApp = JobApplication(
+                        id = docId,
+                        userId = currentUserId,
+                        role = cleanRole,
+                        source = sourceLabel,
+                        company = cleanCompany,
+                        url = cleanUrl,
+                        email = cleanEmail,
+                        phone = cleanPhone,
+                        status = initialStatus.key,
+                        notes = cleanNotes
+                    )
+                    enqueueApplication(queuedApp)
+                    _showBatchQueueSheet.value = true
+                }
+            }.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر حفظ الوظيفة المستوردة"
+            }
+        }
+    }
+
+    fun fetchLiveSaudiJobs() {
+        liveFeedJob?.cancel()
+        liveFeedJob = viewModelScope.launch {
+            _liveJobFeedState.value = LiveJobFeedState.Loading
+            _liveJobFeedState.value = jobSearchClient.fetchSaudiJobs(
+                roles = searchConfig.value.selectedRoles,
+                cityId = searchConfig.value.selectedCityId
+            )
+        }
+    }
+
+    fun saveLiveJob(listing: LiveJobListing, addToQueue: Boolean) {
+        viewModelScope.launch {
+            val initialStatus = if (addToQueue) ApplicationStatus.OPENED else ApplicationStatus.APPLIED
+            val result = repository.addImportedApplication(
+                company = listing.company,
+                role = listing.title,
+                email = listing.employerEmail,
+                phone = "",
+                url = listing.applyUrl,
+                source = "JSearch مباشر",
+                notes = listing.descriptionSnippet,
+                initialStatus = initialStatus
+            )
+            result.onSuccess { docId ->
+                if (addToQueue) {
+                    val app = JobApplication(
+                        id = docId,
+                        userId = currentUserId,
+                        role = listing.title,
+                        source = "JSearch مباشر",
+                        company = listing.company,
+                        url = listing.applyUrl,
+                        email = listing.employerEmail,
+                        phone = "",
+                        status = initialStatus.key,
+                        notes = listing.descriptionSnippet
+                    )
+                    enqueueApplication(app)
+                    _showBatchQueueSheet.value = true
+                }
+            }.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر حفظ الوظيفة"
+            }
+        }
+    }
+
+    fun openBatchQueueSheet() {
+        _showBatchQueueSheet.value = true
+    }
+
+    fun closeBatchQueueSheet() {
+        _showBatchQueueSheet.value = false
+    }
+
+    fun enqueueApplication(app: JobApplication) {
+        if (app.id.isBlank()) return
+        _batchQueue.update { current ->
+            if (current.any { it.application.id == app.id }) current
+            else current + BatchQueueItem(application = app)
+        }
+    }
+
+    fun enqueueAllOpened() {
+        val apps = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+        val openedApps = apps.filter { it.statusEnum == ApplicationStatus.OPENED && it.id.isNotBlank() }
+        _batchQueue.update { current ->
+            val existingIds = current.map { it.application.id }.toSet()
+            val additions = openedApps
+                .filter { it.id !in existingIds }
+                .take((10 - current.size).coerceAtLeast(0))
+                .map { BatchQueueItem(application = it) }
+            current + additions
+        }
+    }
+
+    fun removeFromQueue(appId: String) {
+        _batchQueue.update { current -> current.filterNot { it.application.id == appId } }
+        if (_activeGuidedQueueAppId.value == appId) {
+            _activeGuidedQueueAppId.value = null
+        }
+    }
+
+    fun prepareBatchApplyQueue() {
+        if (_batchQueue.value.isEmpty()) return
+        batchPrepJob?.cancel()
+        batchPrepJob = viewModelScope.launch {
+            _isPreparingBatch.value = true
+            try {
+                val snapshot = _batchQueue.value
+                for (item in snapshot) {
+                    val app = item.application
+                    if (item.status == QueueItemStatus.READY || item.status == QueueItemStatus.SUBMITTED) {
+                        continue
+                    }
+                    _batchQueue.update { list ->
+                        list.map {
+                            if (it.application.id == app.id) {
+                                it.copy(status = QueueItemStatus.PREPARING, error = null)
+                            } else it
+                        }
+                    }
+                    try {
+                        val letter = aiCoach.streamCoverLetter(
+                            role = app.role,
+                            company = app.company.ifBlank { null },
+                            userProfile = userProfile.value,
+                            tailoredInsights = app.notes.takeIf { it.isNotBlank() },
+                            onStartAttempt = {},
+                            onAccumulatedText = {}
+                        )
+                        val cleanLetter = letter.ifBlank {
+                            JobNavigatorCatalog.coverLetter(
+                                role = app.role,
+                                company = app.company.ifBlank { null },
+                                userProfile = userProfile.value
+                            )
+                        }
+                        _batchQueue.update { list ->
+                            list.map {
+                                if (it.application.id == app.id) {
+                                    it.copy(
+                                        tailoredLetter = cleanLetter,
+                                        status = QueueItemStatus.READY,
+                                        error = null
+                                    )
+                                } else it
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Batch letter generation failed for ${app.id}", e)
+                        _batchQueue.update { list ->
+                            list.map {
+                                if (it.application.id == app.id) {
+                                    it.copy(
+                                        status = QueueItemStatus.PENDING_AI,
+                                        error = e.localizedMessage ?: "تعذر التوليد"
+                                    )
+                                } else it
+                            }
+                        }
+                    }
+                }
+                if (_activeGuidedQueueAppId.value == null) {
+                    _activeGuidedQueueAppId.value = _batchQueue.value
+                        .firstOrNull { it.status == QueueItemStatus.READY || it.status == QueueItemStatus.PENDING_AI }
+                        ?.application?.id
+                }
+            } finally {
+                _isPreparingBatch.value = false
+            }
+        }
+    }
+
+    fun startGuidedStepFor(appId: String) {
+        _activeGuidedQueueAppId.value = appId
+    }
+
+    fun startNextGuidedStep() {
+        val next = _batchQueue.value.firstOrNull {
+            it.status == QueueItemStatus.READY || it.status == QueueItemStatus.PENDING_AI
+        }
+        _activeGuidedQueueAppId.value = next?.application?.id
+    }
+
+    fun markGuidedItemSubmitted(appId: String) {
+        _batchQueue.update { list ->
+            list.map {
+                if (it.application.id == appId) it.copy(status = QueueItemStatus.SUBMITTED) else it
+            }
+        }
+        viewModelScope.launch {
+            val result = repository.updateApplicationStatus(appId, ApplicationStatus.APPLIED)
+            result.onFailure { err ->
+                _mutationError.value = err.localizedMessage ?: "تعذر تحديث حالة الطلب"
+            }
+        }
+        val next = _batchQueue.value.firstOrNull {
+            it.application.id != appId &&
+                (it.status == QueueItemStatus.READY || it.status == QueueItemStatus.PENDING_AI)
+        }
+        _activeGuidedQueueAppId.value = next?.application?.id
+    }
+
+    fun skipGuidedItem(appId: String) {
+        _batchQueue.update { list ->
+            list.map {
+                if (it.application.id == appId) it.copy(status = QueueItemStatus.SKIPPED) else it
+            }
+        }
+        val next = _batchQueue.value.firstOrNull {
+            it.application.id != appId &&
+                (it.status == QueueItemStatus.READY || it.status == QueueItemStatus.PENDING_AI)
+        }
+        _activeGuidedQueueAppId.value = next?.application?.id
+    }
+
+    private fun inferSourceFromUrl(url: String): String {
+        val lower = url.lowercase()
+        return when {
+            "indeed" in lower -> "Indeed"
+            "linkedin" in lower -> "LinkedIn"
+            "bayt" in lower -> "Bayt"
+            "gulftalent" in lower -> "GulfTalent"
+            "naukrigulf" in lower -> "Naukri Gulf"
+            "naukri" in lower -> "Naukri"
+            "jadarat" in lower -> "جدارات"
+            else -> "استيراد ذكي"
         }
     }
 

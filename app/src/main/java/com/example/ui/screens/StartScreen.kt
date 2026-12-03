@@ -24,11 +24,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -48,7 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,14 +67,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ai.SearchRecommendationState
+import com.example.domain.DailyGoalProgress
 import com.example.domain.JobNavigatorCatalog
+import com.example.domain.PipelineInsights
+import com.example.domain.RecommendationLanguage
+import com.example.ui.ExternalActions
 import com.example.ui.SearchConfigState
+import com.example.ui.components.DailyGoalAndSmartPlanCard
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StartScreen(
     state: SearchConfigState,
+    userName: String,
+    queueCount: Int,
+    dailyGoal: DailyGoalProgress,
+    pipelineInsights: PipelineInsights,
+    recommendationLang: RecommendationLanguage,
+    searchRecState: SearchRecommendationState,
+    onSelectLanguage: (RecommendationLanguage) -> Unit,
+    onGenerateRecommendations: () -> Unit,
+    onOpenImportSheet: () -> Unit,
+    onOpenBatchQueue: () -> Unit,
     onToggleSource: (String) -> Unit,
+    onEnsurePrimarySourceSelected: (String) -> Unit,
     onToggleAllSources: () -> Unit,
     onToggleRole: (String) -> Unit,
     onAddCustomRole: (String) -> Unit,
@@ -74,6 +99,7 @@ fun StartScreen(
     onStartSearch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var isAddingRole by remember { mutableStateOf(false) }
     var newRoleInput by remember { mutableStateOf("") }
     var cityMenuExpanded by remember { mutableStateOf(false) }
@@ -81,6 +107,11 @@ fun StartScreen(
     val allSourcesSelected = state.selectedSourceIds.size == JobNavigatorCatalog.primarySources.size
     val canLaunch = state.selectedSourceIds.isNotEmpty() && state.selectedRoles.isNotEmpty()
     val totalSearches = state.selectedSourceIds.size * state.selectedRoles.size
+    val firstName = remember(userName) {
+        userName.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotBlank() } ?: "أحمد"
+    }
+    val heroAccent = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+    val heroGlow = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.08f)
 
     Column(
         modifier = modifier.fillMaxSize()
@@ -90,22 +121,212 @@ fun StartScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(top = 24.dp, bottom = 16.dp)
+                .padding(top = 18.dp, bottom = 16.dp)
         ) {
-            Text(
-                text = stringResource(R.string.greeting_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onTertiary.copy(alpha = 0.85f)
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.start_title),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawCircle(
+                                color = heroAccent,
+                                radius = size.height * 0.55f,
+                                center = Offset(size.width * 0.08f, size.height * 0.15f)
+                            )
+                            drawCircle(
+                                color = heroGlow,
+                                radius = size.height * 0.72f,
+                                center = Offset(size.width * 0.92f, size.height * 0.88f)
+                            )
+                        }
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.greeting_dynamic, firstName),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.start_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    if (pipelineInsights.streakDays > 0 || pipelineInsights.responseRatePercent > 0) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (pipelineInsights.streakDays > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.25f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.LocalFireDepartment,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.streak_days_label, pipelineInsights.streakDays),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            }
+                            if (pipelineInsights.responseRatePercent > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.TrendingUp,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "${stringResource(R.string.response_rate_label)} ${pipelineInsights.responseRatePercent}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            onClick = onOpenImportSheet,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("start_open_import_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AddLink,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.import_job_title),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenBatchQueue,
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.tertiary,
+                            contentColor = MaterialTheme.colorScheme.onTertiary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("start_open_queue_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.batch_queue_title, queueCount),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            DailyGoalAndSmartPlanCard(
+                dailyGoal = dailyGoal,
+                selectedLanguage = recommendationLang,
+                searchRecState = searchRecState,
+                selectedRoles = state.selectedRoles,
+                selectedSourceIds = state.selectedSourceIds,
+                onSelectLanguage = onSelectLanguage,
+                onGenerateRecommendations = onGenerateRecommendations,
+                onToggleRecommendedRole = { role ->
+                    if (role in state.selectedRoles ||
+                        role in JobNavigatorCatalog.defaultRoles ||
+                        role in JobNavigatorCatalog.suggestedRoles ||
+                        role in state.extraRoles
+                    ) {
+                        onToggleRole(role)
+                    } else {
+                        onAddCustomRole(role)
+                    }
+                },
+                onApplyRecommendedPortal = { sourceId ->
+                    val isPrimary = JobNavigatorCatalog.primarySources.any { it.id == sourceId }
+                    if (isPrimary) {
+                        onEnsurePrimarySourceSelected(sourceId)
+                    } else {
+                        val extra = JobNavigatorCatalog.extraSources.firstOrNull { it.id == sourceId }
+                        val role = state.selectedRoles.firstOrNull() ?: "Sales Specialist"
+                        if (extra != null) {
+                            ExternalActions.openInAppBrowser(context, extra.buildUrl(role, state.selectedCityId))
+                        }
+                    }
+                }
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // Sources section
             Text(
@@ -128,7 +349,7 @@ fun StartScreen(
                                 onClick = { onToggleSource(source.id) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(64.dp)
+                                    .height(68.dp)
                                     .testTag("source_tile_${source.id}"),
                                 shape = RoundedCornerShape(16.dp),
                                 color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface,
@@ -138,9 +359,20 @@ fun StartScreen(
                                 )
                             ) {
                                 Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .size(15.dp)
+                                                .align(Alignment.TopEnd)
+                                        )
+                                    }
                                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                         Text(
                                             text = source.name,
@@ -149,7 +381,8 @@ fun StartScreen(
                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.align(Alignment.Center)
                                         )
                                     }
                                 }

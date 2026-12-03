@@ -33,6 +33,19 @@
           "type": "array",
           "description": "Bounded list of custom job title chips added by the user"
         },
+        "cvSummary": {
+          "type": "string",
+          "description": "Optional CV and career experience summary for personalized recommendations"
+        },
+        "dailyGoalTarget": {
+          "type": "integer",
+          "description": "Daily job search/application target count (1-25)"
+        },
+        "recommendationLang": {
+          "type": "string",
+          "enum": ["bilingual", "ar", "en"],
+          "description": "Preferred language style for AI recommendations"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

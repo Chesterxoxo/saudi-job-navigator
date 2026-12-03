@@ -15,12 +15,26 @@ data class CityOption(
     val name: String
 )
 
+enum class RecommendationLanguage(val key: String, val shortLabel: String, val label: String) {
+    BILINGUAL("bilingual", "عربي + EN", "عربي + مسميات إنجليزية"),
+    ARABIC("ar", "عربي", "عربي بالكامل"),
+    ENGLISH("en", "EN", "English");
+
+    companion object {
+        fun fromKey(key: String): RecommendationLanguage =
+            entries.firstOrNull { it.key == key } ?: BILINGUAL
+    }
+}
+
 data class UserProfile(
     val name: String,
     val phone: String,
     val email: String,
     val linkedin: String,
-    val city: String
+    val city: String,
+    val cvSummary: String = "",
+    val dailyGoalTarget: Int = 5,
+    val recommendationLang: RecommendationLanguage = RecommendationLanguage.BILINGUAL
 )
 
 object JobNavigatorCatalog {

@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -52,10 +57,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.LiveJobFeedState
+import com.example.data.LiveJobListing
 import com.example.domain.JobNavigatorCatalog
 import com.example.domain.JobSource
 import com.example.ui.ExternalActions
 import com.example.ui.SearchConfigState
+import com.example.ui.components.LiveJobFeedSection
 import kotlinx.coroutines.delay
 
 private data class SearchTask(
@@ -70,6 +78,15 @@ fun ResultsScreen(
     config: SearchConfigState,
     userProfile: com.example.domain.UserProfile,
     doneTaskKeys: Set<String>,
+    liveJobFeedState: LiveJobFeedState,
+    queueCount: Int,
+    onFetchLiveJobs: () -> Unit,
+    onSaveLiveJob: (LiveJobListing, Boolean) -> Unit,
+    onOpenImportSheet: () -> Unit,
+    onOpenBatchQueue: () -> Unit,
+    onQueueTask: (role: String, sourceName: String, url: String) -> Unit,
+    onQueueAllTasks: (List<Triple<String, String, String>>) -> Unit,
+    onRecordPortalOpened: (role: String, sourceName: String, url: String) -> Unit,
     onBackToStart: () -> Unit,
     onGoToApplications: () -> Unit,
     onTaskOpened: (taskKey: String, role: String, sourceName: String, url: String) -> Unit,
@@ -109,8 +126,24 @@ fun ResultsScreen(
         }
     }
 
+    LaunchedEffect(tasks) {
+        if (tasks.isNotEmpty()) {
+            ExternalActions.warmupBrowser(
+                context = context,
+                prefetchUrls = tasks.take(5).map { it.url }
+            )
+        }
+    }
+
     fun launchTask(task: SearchTask) {
-        ExternalActions.openUrl(context, task.url)
+        val letter = JobNavigatorCatalog.coverLetter(task.role, userProfile = userProfile)
+        ExternalActions.copyToClipboard(context, "Cover Letter", letter)
+        ExternalActions.openInAppBrowser(
+            context = context,
+            url = task.url,
+            coverLetterToAttach = letter,
+            userProfile = userProfile
+        )
         onTaskOpened(task.key, task.role, task.source.name, task.url)
     }
 
@@ -177,13 +210,25 @@ fun ResultsScreen(
         } else {
             // Hero Progress Card
             item {
+                val heroAccent = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f)
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                drawCircle(
+                                    color = heroAccent,
+                                    radius = size.height * 0.5f,
+                                    center = Offset(size.width * 0.1f, size.height * 0.18f)
+                                )
+                            }
+                            .padding(20.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -248,9 +293,9 @@ fun ResultsScreen(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = stringResource(R.string.results_helper_note),
+                                text = stringResource(R.string.results_copy_and_open_hint),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             )
                         } else {
                             Text(
@@ -375,8 +420,107 @@ fun ResultsScreen(
                                 )
                             }
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onOpenImportSheet,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("results_open_import_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AddLink,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.import_job_title),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenBatchQueue,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("results_open_queue_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.batch_queue_title, queueCount),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                onQueueAllTasks(tasks.map { Triple(it.role, it.source.name, it.url) })
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(R.string.queue_added_feedback),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                                .testTag("results_queue_all_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.results_queue_all_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+            }
+
+            // Live In-App Saudi Job Feed
+            item {
+                LiveJobFeedSection(
+                    feedState = liveJobFeedState,
+                    onFetchLiveJobs = onFetchLiveJobs,
+                    onOpenListingInBrowser = { listing ->
+                        val letter = JobNavigatorCatalog.coverLetter(
+                            role = listing.title,
+                            company = listing.company,
+                            userProfile = userProfile
+                        )
+                        onRecordPortalOpened(listing.title, listing.company, listing.applyUrl)
+                        ExternalActions.openInAppBrowser(
+                            context = context,
+                            url = listing.applyUrl,
+                            coverLetterToAttach = letter,
+                            userProfile = userProfile
+                        )
+                    },
+                    onSaveAndQueueListing = { listing ->
+                        onSaveLiveJob(listing, true)
+                    }
+                )
             }
 
             // Grouped Role Tasks
@@ -423,6 +567,25 @@ fun ResultsScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            onQueueTask(task.role, task.source.name, task.url)
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                context.getString(R.string.queue_added_feedback),
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .testTag("queue_task_${task.key}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                            contentDescription = stringResource(R.string.batch_add_to_queue_btn),
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     Button(

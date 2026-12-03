@@ -51,6 +51,9 @@ data class UserProfileDoc(
     val linkedin: String = "",
     val city: String = "Jeddah",
     val customRoles: List<String> = emptyList(),
+    val cvSummary: String = "",
+    val dailyGoalTarget: Int = 5,
+    val recommendationLang: String = "bilingual",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

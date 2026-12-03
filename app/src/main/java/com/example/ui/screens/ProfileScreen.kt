@@ -3,8 +3,11 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,15 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,21 +65,42 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ai.AiStreamState
 import com.example.ai.InterviewPrepState
+import com.example.ai.JobMatchState
+import com.example.data.JobApplication
 import com.example.domain.JobNavigatorCatalog
+import com.example.domain.RecommendationLanguage
 import com.example.domain.UserProfile
 import com.example.ui.ExternalActions
+import com.example.ui.components.JobMatchAnalyzerCard
+import com.example.ui.components.RecommendationLanguageSelector
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     userProfile: UserProfile,
+    selectedRoles: List<String>,
+    trackedApplications: List<JobApplication>,
     coverLetterAiState: AiStreamState,
     interviewPrepState: InterviewPrepState,
     coachAdviceState: AiStreamState,
-    onGenerateSmartLetter: (role: String, company: String) -> Unit,
+    jobMatchState: JobMatchState,
+    onGenerateSmartLetter: (role: String, company: String, tailoredInsights: String?) -> Unit,
     onGenerateInterviewPrep: (role: String, company: String) -> Unit,
     onAskCareerCoach: (question: String) -> Unit,
-    onSaveProfile: (name: String, phone: String, email: String, linkedin: String, city: String) -> Unit,
+    onAnalyzeJobMatch: (jobDescription: String, targetRole: String?) -> Unit,
+    onAddSuggestedRole: (String) -> Unit,
+    onSelectLanguage: (RecommendationLanguage) -> Unit,
+    onSaveProfile: (
+        name: String,
+        phone: String,
+        email: String,
+        linkedin: String,
+        city: String,
+        cvSummary: String,
+        dailyGoalTarget: Int,
+        recommendationLang: RecommendationLanguage
+    ) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -79,6 +108,7 @@ fun ProfileScreen(
     var roleForLetter by remember { mutableStateOf("Sales Specialist") }
     var companyForLetter by remember { mutableStateOf("") }
     var coachQuestion by remember { mutableStateOf("") }
+    var jdInput by remember { mutableStateOf("") }
     var copiedKey by remember { mutableStateOf("") }
     var isEditing by remember { mutableStateOf(false) }
 
@@ -87,6 +117,9 @@ fun ProfileScreen(
     var emailInput by remember(userProfile) { mutableStateOf(userProfile.email) }
     var linkedinInput by remember(userProfile) { mutableStateOf(userProfile.linkedin) }
     var cityInput by remember(userProfile) { mutableStateOf(userProfile.city) }
+    var cvSummaryInput by remember(userProfile) { mutableStateOf(userProfile.cvSummary) }
+    var dailyGoalInput by remember(userProfile) { mutableIntStateOf(userProfile.dailyGoalTarget) }
+    var langInput by remember(userProfile) { mutableStateOf(userProfile.recommendationLang) }
 
     LaunchedEffect(copiedKey) {
         if (copiedKey.isNotEmpty()) {
@@ -241,14 +274,123 @@ fun ProfileScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(12.dp)
                             )
+                            OutlinedTextField(
+                                value = cvSummaryInput,
+                                onValueChange = { if (it.length <= 3000) cvSummaryInput = it },
+                                label = { Text(stringResource(R.string.cv_summary_label)) },
+                                placeholder = { Text(stringResource(R.string.cv_summary_hint)) },
+                                minLines = 3,
+                                maxLines = 6,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile_cv_summary_input"),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.cv_quick_chips_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    "+ 7+ سنوات مبيعات B2B بالسعودية" to "7+ سنوات خبرة في مبيعات B2B بالسوق السعودي",
+                                    "+ تحقيق 120% من التارجت" to "تحقيق 120% من أهداف المبيعات السنوية",
+                                    "+ إدارة حسابات كبرى وتفاوض" to "إدارة الحسابات الكبرى والتفاوض وإغلاق العقود"
+                                ).forEach { (chipLabel, snippet) ->
+                                    Surface(
+                                        onClick = {
+                                            if (snippet !in cvSummaryInput) {
+                                                cvSummaryInput = if (cvSummaryInput.isBlank()) {
+                                                    snippet
+                                                } else {
+                                                    "${cvSummaryInput.trimEnd()} • $snippet"
+                                                }.take(3000)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                    ) {
+                                        Text(
+                                            text = chipLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.daily_goal_target_label),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { if (dailyGoalInput > 1) dailyGoalInput-- },
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Remove,
+                                            contentDescription = "إنقاص الهدف"
+                                        )
+                                    }
+                                    Text(
+                                        text = dailyGoalInput.toString(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    OutlinedButton(
+                                        onClick = { if (dailyGoalInput < 25) dailyGoalInput++ },
+                                        modifier = Modifier.heightIn(min = 44.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "زيادة الهدف"
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.rec_lang_label),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            RecommendationLanguageSelector(
+                                selected = langInput,
+                                onSelect = { langInput = it }
+                            )
                             Button(
                                 onClick = {
-                                    onSaveProfile(nameInput, phoneInput, emailInput, linkedinInput, cityInput)
+                                    onSaveProfile(
+                                        nameInput,
+                                        phoneInput,
+                                        emailInput,
+                                        linkedinInput,
+                                        cityInput,
+                                        cvSummaryInput,
+                                        dailyGoalInput,
+                                        langInput
+                                    )
                                     isEditing = false
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 48.dp)
+                                    .testTag("save_profile_button"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(stringResource(R.string.save_profile_btn))
@@ -297,6 +439,29 @@ fun ProfileScreen(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                             }
                         }
+                        if (userProfile.cvSummary.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                            Column(modifier = Modifier.padding(top = 10.dp)) {
+                                Text(
+                                    text = stringResource(R.string.cv_summary_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = userProfile.cvSummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        RecommendationLanguageSelector(
+                            selected = userProfile.recommendationLang,
+                            onSelect = onSelectLanguage
+                        )
                     }
                 }
             }
@@ -316,6 +481,39 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val quickRoles = remember(selectedRoles) {
+                        (selectedRoles + JobNavigatorCatalog.suggestedRoles).distinct().take(6)
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickRoles.forEach { role ->
+                                val active = roleForLetter.equals(role, ignoreCase = true)
+                                Surface(
+                                    onClick = { roleForLetter = role },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                    )
+                                ) {
+                                    Text(
+                                        text = role,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         OutlinedTextField(
@@ -398,7 +596,7 @@ fun ProfileScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                onGenerateSmartLetter(roleForLetter, companyForLetter)
+                                onGenerateSmartLetter(roleForLetter, companyForLetter, null)
                             },
                             enabled = coverLetterAiState !is AiStreamState.Loading &&
                                 coverLetterAiState !is AiStreamState.Streaming,
@@ -448,8 +646,62 @@ fun ProfileScreen(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val roleTitle = roleForLetter.ifBlank { "Sales Specialist" }
+                            val subject = "Application – $roleTitle – ${userProfile.name}"
+                            ExternalActions.openUrl(
+                                context,
+                                JobNavigatorCatalog.gmailLink(to = "", subject = subject, body = displayedLetter)
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                            .testTag("cover_letter_send_email_button"),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.cover_letter_send_email_btn),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+        }
+
+        // Job Description Match & Gap Analyzer Card
+        item {
+            JobMatchAnalyzerCard(
+                jobDescriptionInput = jdInput,
+                onJobDescriptionChange = { jdInput = it },
+                trackedApplications = trackedApplications,
+                jobMatchState = jobMatchState,
+                onAnalyzeMatch = { jd ->
+                    onAnalyzeJobMatch(jd, roleForLetter)
+                },
+                onAddSuggestedRole = onAddSuggestedRole,
+                onUseInsightsForCoverLetter = { match ->
+                    val insights = buildString {
+                        append("Angle: ${match.tailoredAngle}. ")
+                        if (match.matchingStrengths.isNotEmpty()) {
+                            append("Strengths: ${match.matchingStrengths.joinToString(", ")}. ")
+                        }
+                        if (match.cvKeywords.isNotEmpty()) {
+                            append("Keywords: ${match.cvKeywords.joinToString(", ")}.")
+                        }
+                    }
+                    onGenerateSmartLetter(roleForLetter, companyForLetter, insights)
+                }
+            )
         }
 
         // Gemini Career Coach & Structured Interview Prep Card
