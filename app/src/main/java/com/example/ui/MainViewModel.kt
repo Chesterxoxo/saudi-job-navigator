@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiStreamState
 import com.example.ai.GeminiJobCoach
+import com.example.ai.JobIntelligenceRouter
 import com.example.ai.InterviewPrepState
 import com.example.ai.JobImportParseState
 import com.example.ai.JobMatchState
@@ -81,6 +82,7 @@ class MainViewModel(
     private val userDisplayName: String,
     private val userEmail: String,
     private val aiCoach: GeminiJobCoach = GeminiJobCoach(),
+    private val jobIntelligence: JobIntelligenceRouter? = null,
     private val jobSearchClient: JobSearchClient = JobSearchClient()
 ) : ViewModel() {
 
@@ -800,7 +802,11 @@ class MainViewModel(
         jobMatchJob = viewModelScope.launch {
             _jobMatchState.value = JobMatchState.Loading
             try {
-                val result = aiCoach.analyzeJobMatch(
+                val result = jobIntelligence?.analyzeJobMatch(
+                    jobDescription = cleanJd,
+                    targetRole = targetRole,
+                    profile = userProfile.value
+                ) ?: aiCoach.analyzeJobMatch(
                     jobDescription = cleanJd,
                     targetRole = targetRole,
                     userProfile = userProfile.value
@@ -873,7 +879,10 @@ class MainViewModel(
         jobImportJob = viewModelScope.launch {
             _jobImportParseState.value = JobImportParseState.Loading
             try {
-                val parsed = aiCoach.parseSharedJob(
+                val parsed = jobIntelligence?.parseSharedJob(
+                    rawText = clean,
+                    profile = userProfile.value
+                ) ?: aiCoach.parseSharedJob(
                     rawText = clean,
                     userProfile = userProfile.value
                 )
