@@ -45,20 +45,32 @@ class FoundrySettingsStore(context: Context) {
         isSupportedEndpoint(endpoint) && deployment.isNotBlank() && hasApiKey
 
     fun save(endpoint: String, deployment: String, apiKey: String, provider: String) {
-        val cleanEndpoint = endpoint.trim().trimEnd('/')
-        require(isSupportedEndpoint(cleanEndpoint)) {
-            "Use an HTTPS Microsoft Foundry endpoint ending in .openai.azure.com or .services.ai.azure.com."
+        require(provider == PROVIDER_GEMINI || provider == PROVIDER_FOUNDRY) {
+            "Unsupported AI provider."
         }
-        require(cleanEndpoint.length <= 500) { "Endpoint is too long." }
-        require(deployment.trim().isNotEmpty()) { "Enter the exact Foundry deployment name." }
-        require(deployment.trim().length <= 120) { "Deployment name is too long." }
-        require(provider == PROVIDER_GEMINI || provider == PROVIDER_FOUNDRY) { "Unsupported AI provider." }
 
-        prefs.edit()
-            .putString(KEY_ENDPOINT, cleanEndpoint)
-            .putString(KEY_DEPLOYMENT, deployment.trim())
+        val cleanEndpoint = endpoint.trim().trimEnd('/')
+        val cleanDeployment = deployment.trim()
+        val endpointValid = cleanEndpoint.length <= 500 && isSupportedEndpoint(cleanEndpoint)
+
+        if (provider == PROVIDER_FOUNDRY) {
+            require(endpointValid) {
+                "Use an HTTPS Microsoft Foundry endpoint ending in .openai.azure.com or .services.ai.azure.com."
+            }
+            require(cleanDeployment.isNotEmpty()) {
+                "Enter the exact Foundry deployment name."
+            }
+            require(cleanDeployment.length <= 120) { "Deployment name is too long." }
+        }
+
+        val editor = prefs.edit()
             .putString(KEY_PROVIDER, provider)
-            .apply()
+        if (endpointValid) editor.putString(KEY_ENDPOINT, cleanEndpoint)
+        if (cleanDeployment.isNotEmpty() && cleanDeployment.length <= 120) {
+            editor.putString(KEY_DEPLOYMENT, cleanDeployment)
+        }
+        editor.apply()
+
         if (apiKey.isNotBlank()) saveApiKey(apiKey.trim())
     }
 
