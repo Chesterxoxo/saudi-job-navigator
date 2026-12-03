@@ -404,9 +404,11 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
     }
 
     suspend fun testConnection(): String {
-        val result = completeJson("Return a JSON object with exactly these keys: ok (boolean true) and message (a short connection confirmation).")
-        check(result.optBoolean("ok")) { "Foundry responded, but the connection test did not return the expected confirmation." }
-        return result.optString("message").ifBlank { "Foundry connection succeeded." }.take(200)
+        val result = completeText("Reply with exactly this confirmation token and no other text: FOUNDRY_CONNECTION_OK")
+        check(result.contains("FOUNDRY_CONNECTION_OK", ignoreCase = true)) {
+            "Foundry responded, but the expected connection confirmation was not returned."
+        }
+        return "Foundry endpoint, deployment, and API-key authentication succeeded."
     }
 
     private suspend fun completeJson(userPrompt: String): JSONObject {
