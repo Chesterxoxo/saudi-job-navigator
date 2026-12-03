@@ -1,0 +1,16 @@
+name: Runner Smoke Check
+
+on:
+  push:
+    branches:
+      - integration/foundry-unified-2026-12-03
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify hosted runner allocation
+        run: echo "GitHub-hosted runner allocation succeeded."
