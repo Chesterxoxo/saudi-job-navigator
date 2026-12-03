@@ -1,0 +1,728 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WorkOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.ApplicationEntity
+import com.example.data.ApplicationStatus
+import com.example.domain.JobNavigatorCatalog
+import com.example.ui.ExternalActions
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ApplicationsScreen(
+    applications: List<ApplicationEntity>,
+    onAddManual: (company: String, role: String, email: String, phone: String, url: String) -> Unit,
+    onUpdateStatus: (ApplicationEntity, ApplicationStatus) -> Unit,
+    onUpdateContact: (ApplicationEntity, String, String) -> Unit,
+    onMarkContacted: (ApplicationEntity) -> Unit,
+    onDelete: (String) -> Unit,
+    onStartSearching: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedFilter by remember { mutableStateOf<ApplicationStatus?>(null) }
+    var showAddForm by remember { mutableStateOf(false) }
+
+    var companyInput by remember { mutableStateOf("") }
+    var roleInput by remember { mutableStateOf("Sales Specialist") }
+    var emailInput by remember { mutableStateOf("") }
+    var phoneInput by remember { mutableStateOf("") }
+    var urlInput by remember { mutableStateOf("") }
+
+    val filtered = remember(applications, selectedFilter) {
+        if (selectedFilter == null) applications
+        else applications.filter { it.statusEnum == selectedFilter }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Text(
+                text = stringResource(R.string.applications_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        // 3 Stat Counters
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    ApplicationStatus.APPLIED,
+                    ApplicationStatus.INTERVIEW,
+                    ApplicationStatus.OFFER
+                ).forEach { st ->
+                    val count = applications.count { it.statusEnum == st }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = count.toString(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = st.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Add Manual Job Toggle + Form
+        item {
+            Column {
+                Button(
+                    onClick = { showAddForm = !showAddForm },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("toggle_add_job_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.add_manual_job),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                AnimatedVisibility(visible = showAddForm) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = companyInput,
+                                onValueChange = { if (it.length <= 100) companyInput = it },
+                                label = { Text("اسم الشركة *") },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("manual_company_input"),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            OutlinedTextField(
+                                value = roleInput,
+                                onValueChange = { if (it.length <= 200) roleInput = it },
+                                label = { Text("المسمى الوظيفي") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            OutlinedTextField(
+                                value = emailInput,
+                                onValueChange = { if (it.length <= 200) emailInput = it },
+                                label = { Text("إيميل التوظيف") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            OutlinedTextField(
+                                value = phoneInput,
+                                onValueChange = { if (it.length <= 200) phoneInput = it },
+                                label = { Text("رقم واتساب / هاتف") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            OutlinedTextField(
+                                value = urlInput,
+                                onValueChange = { if (it.length <= 200) urlInput = it },
+                                label = { Text("رابط الإعلان") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    if (companyInput.trim().isNotEmpty()) {
+                                        onAddManual(
+                                            companyInput,
+                                            roleInput,
+                                            emailInput,
+                                            phoneInput,
+                                            urlInput
+                                        )
+                                        companyInput = ""
+                                        emailInput = ""
+                                        phoneInput = ""
+                                        urlInput = ""
+                                        showAddForm = false
+                                    }
+                                },
+                                enabled = companyInput.trim().isNotEmpty(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("save_manual_job_button"),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(stringResource(R.string.save_btn))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Status Filter Row
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterPill(
+                    label = stringResource(R.string.filter_all),
+                    selected = selectedFilter == null,
+                    onClick = { selectedFilter = null }
+                )
+                ApplicationStatus.entries.forEach { st ->
+                    FilterPill(
+                        label = st.label,
+                        selected = selectedFilter == st,
+                        onClick = { selectedFilter = st }
+                    )
+                }
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WorkOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.empty_apps_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.empty_apps_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = onStartSearching,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.start_searching_btn))
+                        }
+                    }
+                }
+            }
+        } else {
+            items(filtered, key = { it.id }) { app ->
+                ApplicationCard(
+                    app = app,
+                    onUpdateStatus = { newStatus -> onUpdateStatus(app, newStatus) },
+                    onUpdateContact = { email, phone -> onUpdateContact(app, email, phone) },
+                    onMarkContacted = { onMarkContacted(app) },
+                    onDelete = { onDelete(app.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
+        modifier = Modifier.heightIn(min = 40.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun ApplicationCard(
+    app: ApplicationEntity,
+    onUpdateStatus: (ApplicationStatus) -> Unit,
+    onUpdateContact: (String, String) -> Unit,
+    onMarkContacted: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val context = LocalContext.current
+    var contactOpen by remember(app.id) { mutableStateOf(false) }
+    var statusMenuOpen by remember(app.id) { mutableStateOf(false) }
+    var emailDraft by remember(app.id, app.email) { mutableStateOf(app.email) }
+    var phoneDraft by remember(app.id, app.phone) { mutableStateOf(app.phone) }
+
+    val formattedDate = remember(app.createdAt) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("ar", "SA")).format(Date(app.createdAt))
+    }
+
+    val subject = "Application – ${app.role} – ${JobNavigatorCatalog.profile.name}"
+    val body = JobNavigatorCatalog.coverLetter(app.role, app.company.ifBlank { null })
+    val follow = JobNavigatorCatalog.followUpLetter(app.role, app.company.ifBlank { null })
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = app.company.ifBlank { app.role },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitle = buildString {
+                        if (app.company.isNotBlank()) {
+                            append(app.role)
+                            append(" · ")
+                        }
+                        append(app.source)
+                        append(" · ")
+                        append(formattedDate)
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box {
+                    Surface(
+                        onClick = { statusMenuOpen = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondary,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.heightIn(min = 40.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = app.statusEnum.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondary
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSecondary
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = statusMenuOpen,
+                        onDismissRequest = { statusMenuOpen = false }
+                    ) {
+                        ApplicationStatus.entries.forEach { st ->
+                            DropdownMenuItem(
+                                text = { Text(st.label) },
+                                onClick = {
+                                    onUpdateStatus(st)
+                                    statusMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (app.url.isNotBlank()) {
+                    Button(
+                        onClick = { ExternalActions.openUrl(context, app.url) },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.open_listing_btn), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { contactOpen = !contactOpen },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Text(stringResource(R.string.contact_btn), style = MaterialTheme.typography.labelMedium)
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = stringResource(R.string.delete_btn),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.delete_btn),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = contactOpen) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = emailDraft,
+                            onValueChange = {
+                                emailDraft = it
+                                onUpdateContact(it, phoneDraft)
+                            },
+                            label = { Text(stringResource(R.string.company_email_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        OutlinedTextField(
+                            value = phoneDraft,
+                            onValueChange = {
+                                phoneDraft = it
+                                onUpdateContact(emailDraft, it)
+                            },
+                            label = { Text(stringResource(R.string.company_phone_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+
+                        val emailTarget = emailDraft.trim()
+                        val phoneTarget = phoneDraft.trim()
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutreachButton(
+                                label = stringResource(R.string.gmail_apply),
+                                icon = Icons.Default.Email,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onMarkContacted()
+                                    ExternalActions.openUrl(
+                                        context,
+                                        JobNavigatorCatalog.gmailLink(emailTarget, subject, body)
+                                    )
+                                }
+                            )
+                            OutreachButton(
+                                label = stringResource(R.string.gmail_followup),
+                                icon = Icons.Default.Email,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onMarkContacted()
+                                    ExternalActions.openUrl(
+                                        context,
+                                        JobNavigatorCatalog.gmailLink(emailTarget, "Follow-up – $subject", follow)
+                                    )
+                                }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutreachButton(
+                                label = stringResource(R.string.outlook_btn),
+                                icon = Icons.Default.Email,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onMarkContacted()
+                                    ExternalActions.openUrl(
+                                        context,
+                                        JobNavigatorCatalog.outlookLink(emailTarget, subject, body)
+                                    )
+                                }
+                            )
+                            OutreachButton(
+                                label = stringResource(R.string.mail_app_btn),
+                                icon = Icons.Default.Email,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onMarkContacted()
+                                    ExternalActions.openUrl(
+                                        context,
+                                        JobNavigatorCatalog.mailtoLink(emailTarget, subject, body)
+                                    )
+                                }
+                            )
+                        }
+
+                        if (phoneTarget.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutreachButton(
+                                    label = stringResource(R.string.whatsapp_btn),
+                                    icon = Icons.Default.Chat,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        onMarkContacted()
+                                        ExternalActions.openUrl(
+                                            context,
+                                            JobNavigatorCatalog.whatsappLink(phoneTarget, follow)
+                                        )
+                                    }
+                                )
+                                OutreachButton(
+                                    label = stringResource(R.string.call_btn),
+                                    icon = Icons.Default.Call,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        ExternalActions.openUrl(context, "tel:$phoneTarget")
+                                    }
+                                )
+                            }
+                        }
+
+                        OutreachButton(
+                            label = stringResource(R.string.linkedin_recruiter_btn),
+                            icon = Icons.Default.Search,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                ExternalActions.openUrl(
+                                    context,
+                                    JobNavigatorCatalog.linkedInRecruiterLink(app.company)
+                                )
+                            }
+                        )
+
+                        Text(
+                            text = stringResource(R.string.attach_cv_reminder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutreachButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.heightIn(min = 44.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

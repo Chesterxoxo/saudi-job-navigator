@@ -1,0 +1,8 @@
+{
+  "name": "وظيفتي",
+  "description": "ابحث وقدّم على وظائف المبيعات وتطوير الأعمال في كل السعودية من مكان واحد",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
