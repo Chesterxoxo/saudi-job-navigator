@@ -141,10 +141,10 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
         OutlinedButton(
             onClick = {
                 store.clearApiKey()
+                store.selectProvider(FoundrySettingsStore.PROVIDER_GEMINI)
                 keyExists = false
                 apiKey = ""
                 provider = FoundrySettingsStore.PROVIDER_GEMINI
-                store.save(endpoint, deployment, "", provider)
                 message = "Foundry API key removed; Gemini selected."
             },
             modifier = Modifier.fillMaxWidth(),
