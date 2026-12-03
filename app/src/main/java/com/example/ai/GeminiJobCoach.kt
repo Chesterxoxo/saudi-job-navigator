@@ -46,6 +46,28 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 private val URL_REGEX = Regex("https?://[^\\s]+")
 private val EMAIL_REGEX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
 
+internal fun appendVerifiedContactSignature(draft: String, userProfile: UserProfile): String {
+    val contactLines = listOf(
+        userProfile.name.trim(),
+        userProfile.phone.trim(),
+        userProfile.email.trim(),
+        userProfile.linkedin.trim()
+    ).filter { it.isNotBlank() }
+    if (contactLines.isEmpty()) return draft.trim()
+
+    val signOff = when (userProfile.recommendationLang) {
+        RecommendationLanguage.ARABIC -> "مع خالص التحية"
+        RecommendationLanguage.BILINGUAL -> "مع خالص التحية"
+        RecommendationLanguage.ENGLISH -> "Best regards"
+    }
+    return buildString {
+        append(draft.trim())
+        append("\n\n")
+        appendLine(signOff)
+        append(contactLines.joinToString("\n"))
+    }
+}
+
 sealed interface AiStreamState {
     data object Idle : AiStreamState
     data object Loading : AiStreamState
@@ -375,9 +397,6 @@ class GeminiJobCoach {
     private fun appendProfileContext(builder: StringBuilder, userProfile: UserProfile) {
         builder.appendLine("Candidate Name: ${userProfile.name}")
         builder.appendLine("Candidate City: ${userProfile.city}")
-        if (userProfile.phone.isNotBlank()) builder.appendLine("Phone: ${userProfile.phone}")
-        if (userProfile.email.isNotBlank()) builder.appendLine("Email: ${userProfile.email}")
-        if (userProfile.linkedin.isNotBlank()) builder.appendLine("LinkedIn: ${userProfile.linkedin}")
         if (userProfile.cvSummary.isNotBlank()) {
             builder.appendLine("Candidate CV / Experience Summary: ${userProfile.cvSummary.trim()}")
         }
@@ -408,10 +427,11 @@ class GeminiJobCoach {
             if (!tailoredInsights.isNullOrBlank()) {
                 appendLine("Emphasize these validated match angles & keywords: $tailoredInsights")
             }
-            appendLine("Keep it crisp, ready to paste into an application portal or email, and include the signature block at the end.")
+            appendLine("Keep it crisp and ready to paste. Do not include phone, email, or LinkedIn contact fields; the app adds the verified signature locally.")
         }
 
-        return streamTextWithFallback(prompt, onStartAttempt, onAccumulatedText)
+        val draft = streamTextWithFallback(prompt, onStartAttempt, onAccumulatedText)
+        return appendVerifiedContactSignature(draft, userProfile)
     }
 
     suspend fun streamOutreachMessage(
