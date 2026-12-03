@@ -4,7 +4,7 @@
     <string name="nav_search">البحث</string>
     <string name="nav_applications">طلباتي</string>
     <string name="nav_profile">ملفي والرسائل</string>
-    <string name="greeting_subtitle">أحمد، جاهز نبدأ؟</string>
+    <string name="greeting_subtitle">جاهز نبدأ؟</string>
     <string name="start_title">أين تريد البحث؟</string>
     <string name="section_sources">المصادر</string>
     <string name="all_sources_button">كل المواقع</string>
@@ -111,7 +111,7 @@
     <string name="import_job_title">استيراد وظيفة ذكي</string>
     <string name="import_job_subtitle">شارك أي إعلان من Indeed أو المتصفح، أو الصق الرابط والنص هنا</string>
     <string name="import_job_hint">الصق رابط الوظيفة أو تفاصيلها هنا…</string>
-    <string name="import_extract_btn">استخراج البيانات بـ Gemini</string>
+    <string name="import_extract_btn">استخراج البيانات بالذكاء الاصطناعي</string>
     <string name="import_add_queue_btn">إضافة لطابور التقديم</string>
     <string name="import_save_applied_btn">حفظ كتم التقديم</string>
     <string name="live_feed_title">وظائف السعودية المباشرة</string>
