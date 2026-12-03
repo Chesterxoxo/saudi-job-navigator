@@ -149,4 +149,5 @@
     <string name="batch_all_done_subtitle">تم تحديث جميع الحالات تلقائيًا في «طلباتي».</string>
     <string name="cover_letter_send_email_btn">إرسال بالبريد</string>
     <string name="cv_quick_chips_label">إضافات سريعة لملخص السيرة:</string>
+    <string name="nav_ai_settings">الذكاء الاصطناعي</string>
 </resources>
