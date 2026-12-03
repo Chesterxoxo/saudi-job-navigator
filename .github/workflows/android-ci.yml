@@ -4,8 +4,12 @@ on:
   push:
     branches:
       - main
-      - integration/foundry-unified-2026-12-03
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
     branches:
       - main
   workflow_dispatch:
@@ -15,6 +19,7 @@ permissions:
 
 jobs:
   android:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
