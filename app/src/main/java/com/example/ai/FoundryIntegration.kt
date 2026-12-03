@@ -177,6 +177,12 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
         )
     }
 
+    suspend fun testConnection(): String {
+        val result = completeJson("Return a JSON object with exactly these keys: ok (boolean true) and message (a short connection confirmation).")
+        check(result.optBoolean("ok")) { "Foundry responded, but the connection test did not return the expected confirmation." }
+        return result.optString("message").ifBlank { "Foundry connection succeeded." }.take(200)
+    }
+
     private suspend fun completeJson(userPrompt: String): JSONObject = withContext(Dispatchers.IO) {
         check(settings.isFoundryConfigured()) {
             "Foundry is selected but its endpoint, deployment, or API key is missing."
