@@ -126,6 +126,23 @@ class FoundrySettingsStore(context: Context) {
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128
+
+        fun isSupportedEndpoint(value: String): Boolean {
+            return try {
+                val uri = URI(value.trim().trimEnd('/'))
+                val host = uri.host?.lowercase().orEmpty()
+                val supportedHost = host.endsWith(".openai.azure.com") ||
+                    host.endsWith(".services.ai.azure.com")
+                uri.scheme.equals("https", ignoreCase = true) &&
+                    supportedHost &&
+                    uri.userInfo == null &&
+                    uri.query == null &&
+                    uri.fragment == null &&
+                    (uri.port == -1 || uri.port == 443)
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }
 
