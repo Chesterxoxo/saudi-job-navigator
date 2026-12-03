@@ -66,10 +66,10 @@ test("Authenticated owner can create, update, and delete own profile, and list i
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
-      name: "Ahmed Hussein",
-      phone: "+966533808166",
-      email: "ahmedchester40@gmail.com",
-      linkedin: "https://linkedin.com/in/ahmed-hussein-962829448",
+      name: "Test User",
+      phone: "TEST_PHONE",
+      email: "test@example.invalid",
+      linkedin: "",
       city: "Jeddah",
       customRoles: ["Enterprise AE"],
       createdAt: created,
