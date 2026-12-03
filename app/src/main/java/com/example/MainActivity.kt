@@ -204,17 +204,19 @@ private fun AppContent(
                         }
                         val databaseId = app.getString(R.string.firestore_database_id)
                         val db = FirebaseFirestore.getInstance(databaseId)
+                        val geminiCoach = GeminiJobCoach()
+                        val aiSettings = FoundrySettingsStore(app)
                         MainViewModel(
                             repository = FirestoreRepository(db),
                             currentUserId = uid,
                             userDisplayName = user.displayName.orEmpty(),
                             userEmail = user.email.orEmpty(),
-                            aiCoach = GeminiJobCoach(),
-                            jobIntelligence = run {
-                                val store = FoundrySettingsStore(app)
-                                val gemini = GeminiJobCoach()
-                                JobIntelligenceRouter(gemini, FoundryJobCoach(store), store)
-                            }
+                            aiCoach = geminiCoach,
+                            jobIntelligence = JobIntelligenceRouter(
+                                geminiCoach,
+                                FoundryJobCoach(aiSettings),
+                                aiSettings
+                            )
                         )
                     }
                 }
