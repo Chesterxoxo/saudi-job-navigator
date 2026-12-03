@@ -37,7 +37,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
-    val foundryLooksConfigured = endpoint.trim().startsWith("https://", true) && deployment.isNotBlank() && keyExists
+    val foundryLooksConfigured = FoundrySettingsStore.isSupportedEndpoint(endpoint) && deployment.isNotBlank() && keyExists
     var isTesting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -47,7 +47,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     ) {
         Text("AI Provider Settings", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Choose the provider for job parsing and job-match analysis. The existing Gemini career-coach features remain available.",
+            "Choose which provider handles job imports, job matching, cover letters, interview preparation, outreach, career advice, and pipeline recommendations. Gemini remains available as an automatic fallback.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
