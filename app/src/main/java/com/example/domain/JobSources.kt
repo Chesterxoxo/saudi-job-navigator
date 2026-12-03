@@ -175,11 +175,12 @@ object JobNavigatorCatalog {
     fun cityName(id: String): String =
         cities.find { it.id == id }?.name ?: id
 
+    // Personal contact details must be supplied in the signed-in user's private profile.
     val profile = UserProfile(
-        name = "Ahmed Hussein",
-        phone = "+966533808166",
-        email = "ahmedchester40@gmail.com",
-        linkedin = "https://linkedin.com/in/ahmed-hussein-962829448",
+        name = "",
+        phone = "",
+        email = "",
+        linkedin = "",
         city = "Jeddah"
     )
 
