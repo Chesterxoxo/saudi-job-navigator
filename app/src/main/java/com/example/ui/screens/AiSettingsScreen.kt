@@ -45,15 +45,15 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("AI Provider Settings", style = MaterialTheme.typography.headlineSmall)
+        Text("إعدادات مزوّد الذكاء الاصطناعي", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Choose which provider handles job imports, job matching, cover letters, interview preparation, outreach, career advice, and pipeline recommendations. Gemini remains available as an automatic fallback.",
+            "اختر المزوّد الذي ينفّذ استيراد الوظائف وتحليل التوافق ورسائل التقديم والمقابلات والتواصل والاستشارات وتحليل الطلبات. يتوفر Gemini كبديل تلقائي عند تعذّر Foundry.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Provider", style = MaterialTheme.typography.titleMedium)
+                Text("المزوّد", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(
                         selected = provider == FoundrySettingsStore.PROVIDER_GEMINI,
@@ -70,10 +70,10 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
                 }
                 Text(
                     if (provider == FoundrySettingsStore.PROVIDER_FOUNDRY && foundryLooksConfigured) {
-                        "Foundry is configured. Gemini is the automatic fallback if a Foundry request fails."
+                        "تم إعداد Foundry. سيُستخدم Gemini تلقائيًا إذا تعذّر تنفيذ الطلب عبر Foundry."
                     } else if (provider == FoundrySettingsStore.PROVIDER_FOUNDRY) {
-                        "Foundry is selected but is not fully configured; Gemini will be used until the API key is saved."
-                    } else "Gemini is selected.",
+                        "تم اختيار Foundry لكنه غير مكتمل الإعداد؛ سيُستخدم Gemini حتى حفظ مفتاح API."
+                    } else "تم اختيار Gemini.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -81,22 +81,22 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
         }
         OutlinedTextField(
             value = endpoint, onValueChange = { endpoint = it },
-            label = { Text("Foundry base endpoint (HTTPS)") },
+            label = { Text("عنوان Foundry الأساسي (HTTPS)") },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         OutlinedTextField(
             value = deployment, onValueChange = { deployment = it },
-            label = { Text("Exact Foundry deployment name") },
+            label = { Text("اسم النشر (Deployment) كما يظهر في Foundry") },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         OutlinedTextField(
             value = apiKey, onValueChange = { apiKey = it },
-            label = { Text(if (keyExists) "New API key (blank keeps saved key)" else "Foundry API key") },
+            label = { Text(if (keyExists) "مفتاح API جديد (اتركه فارغًا للاحتفاظ بالمحفوظ)" else "مفتاح Microsoft Foundry API") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             visualTransformation = PasswordVisualTransformation()
         )
         Text(
-            if (keyExists) "A key is stored encrypted on this device." else "No Foundry API key is saved on this device.",
+            if (keyExists) "يوجد مفتاح محفوظ ومشفّر على هذا الجهاز." else "لا يوجد مفتاح Foundry محفوظ على هذا الجهاز.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -106,27 +106,27 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
                     store.save(endpoint, deployment, apiKey, provider)
                     apiKey = ""
                     keyExists = store.hasApiKey
-                    message = "AI settings saved on this device."
+                    message = "تم حفظ إعدادات الذكاء الاصطناعي على هذا الجهاز."
                 } catch (e: Exception) {
-                    message = e.localizedMessage ?: "Could not save AI settings."
+                    message = e.localizedMessage ?: "تعذّر حفظ إعدادات الذكاء الاصطناعي."
                 }
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = endpoint.isNotBlank() && deployment.isNotBlank()
-        ) { Text("Save AI settings") }
+        ) { Text("حفظ الإعدادات") }
 
         OutlinedButton(
             onClick = {
                 scope.launch {
                     isTesting = true
-                    message = "Testing Foundry connection…"
+                    message = "جارٍ اختبار الاتصال بـ Foundry…"
                     try {
                         val result = FoundryJobCoach(store).testConnection()
-                        message = "Connected: $result"
+                        message = "تم الاتصال: $result"
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        message = e.localizedMessage ?: "Foundry connection test failed."
+                        message = e.localizedMessage ?: "فشل اختبار الاتصال بـ Foundry."
                     } finally {
                         isTesting = false
                     }
@@ -135,7 +135,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
             modifier = Modifier.fillMaxWidth(),
             enabled = foundryLooksConfigured && !isTesting
         ) {
-            Text(if (isTesting) "Testing connection…" else "Test Foundry connection")
+            Text(if (isTesting) "جارٍ الاختبار…" else "اختبار اتصال Foundry")
         }
 
         OutlinedButton(
@@ -145,20 +145,20 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
                 keyExists = false
                 apiKey = ""
                 provider = FoundrySettingsStore.PROVIDER_GEMINI
-                message = "Foundry API key removed; Gemini selected."
+                message = "تم حذف مفتاح Foundry واختيار Gemini."
             },
             modifier = Modifier.fillMaxWidth(),
             enabled = keyExists
-        ) { Text("Remove saved Foundry API key") }
+        ) { Text("حذف مفتاح Foundry المحفوظ") }
 
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary)
         Text(
-            "Enter the deployment name exactly as shown in your Foundry resource. Model catalog names and deployment names are not always the same.",
+            "أدخل اسم النشر كما يظهر حرفيًا في مورد Foundry. اسم النموذج في الكتالوج قد يختلف عن اسم النشر.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "The key is encrypted using Android Keystore and is not committed to GitHub. For public distribution, a server-side proxy is safer than a provider key stored on a client device.",
+            "يُشفّر المفتاح باستخدام Android Keystore ولا يُرفع إلى GitHub. قبل النشر العام، يُفضّل استخدام وسيط خلفي موثّق بدل تخزين مفتاح المزوّد على الهاتف.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
