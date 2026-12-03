@@ -24,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import com.example.ai.FoundrySettingsStore
+import com.example.ai.FoundryJobCoach
 
 @Composable
 fun AiSettingsScreen(store: FoundrySettingsStore) {
@@ -34,6 +36,8 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
+    var isTesting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -108,6 +112,27 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
             modifier = Modifier.fillMaxWidth(),
             enabled = endpoint.isNotBlank() && deployment.isNotBlank()
         ) { Text("Save AI settings") }
+
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    isTesting = true
+                    message = "Testing Foundry connection…"
+                    try {
+                        val result = FoundryJobCoach(store).testConnection()
+                        message = "Connected: $result"
+                    } catch (e: Exception) {
+                        message = e.localizedMessage ?: "Foundry connection test failed."
+                    } finally {
+                        isTesting = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = store.isFoundryConfigured() && !isTesting
+        ) {
+            Text(if (isTesting) "Testing connection…" else "Test Foundry connection")
+        }
 
         OutlinedButton(
             onClick = {
