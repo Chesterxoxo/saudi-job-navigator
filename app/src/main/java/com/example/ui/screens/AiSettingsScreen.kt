@@ -158,7 +158,7 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "يُشفّر المفتاح باستخدام Android Keystore ولا يُرفع إلى GitHub. قبل النشر العام، يُفضّل استخدام وسيط خلفي موثّق بدل تخزين مفتاح المزوّد على الهاتف.",
+            "تُرسل بيانات المهمة وملخص السيرة اللازم إلى مزوّد الذكاء الاصطناعي المحدد. لا تُرسل حقول الهاتف والبريد وLinkedIn بشكل منفصل؛ يضيف التطبيق بيانات التوقيع محليًا لرسائل التقديم. يُشفّر المفتاح باستخدام Android Keystore ولا يُرفع إلى GitHub. قبل النشر العام، يُفضّل استخدام وسيط خلفي موثّق.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
