@@ -205,6 +205,7 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
         try {
             connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 45_000
                 doOutput = true
@@ -215,8 +216,16 @@ class FoundryJobCoach(private val settings: FoundrySettingsStore) {
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                .take(MAX_RESPONSE_CHARS)
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val buffer = CharArray(4096)
+                val output = StringBuilder()
+                while (output.length < MAX_RESPONSE_CHARS) {
+                    val count = reader.read(buffer, 0, minOf(buffer.size, MAX_RESPONSE_CHARS - output.length))
+                    if (count <= 0) break
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
+            }.orEmpty()
             if (status !in 200..299) {
                 val detail = try {
                     JSONObject(responseText).optJSONObject("error")?.optString("message").orEmpty().take(240)
