@@ -30,33 +30,51 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.data.AppDatabase
-import com.example.data.ApplicationRepository
+import com.example.ai.configureAppCheck
+import com.example.auth.authStateFlow
+import com.example.auth.signOut
+import com.example.data.FirestoreRepository
 import com.example.ui.MainViewModel
+import com.example.ui.UiState
 import com.example.ui.screens.ApplicationsScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.StartScreen
 import com.example.ui.theme.WazifatiTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 private const val ROUTE_START = "start"
 private const val ROUTE_RESULTS = "results"
@@ -98,17 +116,13 @@ private val NAV_TABS = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
-
-        val db = AppDatabase.getInstance(applicationContext)
-        val repository = ApplicationRepository(db.applicationDao())
-        val viewModelFactory = MainViewModel.Factory(repository)
 
         setContent {
             WazifatiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    val viewModel: MainViewModel = viewModel(factory = viewModelFactory)
-                    WazifatiApp(viewModel = viewModel)
+                    AppContent()
                 }
             }
         }
@@ -116,14 +130,70 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun AppContent() {
+    val auth = Firebase.auth
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val viewModel: MainViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        MainViewModel(
+                            repository = FirestoreRepository(db),
+                            currentUserId = uid,
+                            userDisplayName = user.displayName.orEmpty(),
+                            userEmail = user.email.orEmpty()
+                        )
+                    }
+                }
+            )
+            WazifatiApp(viewModel = viewModel)
+        }
+    }
+}
+
+@Composable
 private fun WazifatiApp(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
     val searchConfig by viewModel.searchConfig.collectAsStateWithLifecycle()
     val doneTaskKeys by viewModel.doneTaskKeys.collectAsStateWithLifecycle()
-    val applications by viewModel.applications.collectAsStateWithLifecycle()
+    val applicationsState by viewModel.applicationsState.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val mutationError by viewModel.mutationError.collectAsStateWithLifecycle()
+    val coverLetterAiState by viewModel.coverLetterAiState.collectAsStateWithLifecycle()
+    val interviewPrepState by viewModel.interviewPrepState.collectAsStateWithLifecycle()
+    val coachAdviceState by viewModel.coachAdviceState.collectAsStateWithLifecycle()
+    val outreachAiStates by viewModel.outreachAiStates.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(mutationError) {
+        val msg = mutationError
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearMutationError()
+        }
+    }
+
+    val applicationsCount = (applicationsState as? UiState.Success)?.data?.size ?: 0
 
     fun navigateToTab(route: String) {
         navController.navigate(route) {
@@ -141,6 +211,7 @@ private fun WazifatiApp(viewModel: MainViewModel) {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
                     NavigationBar(
@@ -158,7 +229,7 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                                     TabIcon(
                                         tab = tab,
                                         selected = selected,
-                                        applicationsCount = applications.size
+                                        applicationsCount = applicationsCount
                                     )
                                 },
                                 label = { Text(stringResource(tab.labelRes)) },
@@ -193,7 +264,7 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                                     TabIcon(
                                         tab = tab,
                                         selected = selected,
-                                        applicationsCount = applications.size
+                                        applicationsCount = applicationsCount
                                     )
                                 },
                                 label = { Text(stringResource(tab.labelRes)) }
@@ -231,6 +302,7 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                         composable(ROUTE_RESULTS) {
                             ResultsScreen(
                                 config = searchConfig,
+                                userProfile = userProfile,
                                 doneTaskKeys = doneTaskKeys,
                                 onBackToStart = { navController.popBackStack() },
                                 onGoToApplications = { navigateToTab(ROUTE_APPLICATIONS) },
@@ -240,7 +312,10 @@ private fun WazifatiApp(viewModel: MainViewModel) {
 
                         composable(ROUTE_APPLICATIONS) {
                             ApplicationsScreen(
-                                applications = applications,
+                                applicationsState = applicationsState,
+                                userProfile = userProfile,
+                                outreachAiStates = outreachAiStates,
+                                onGenerateOutreach = viewModel::generateOutreachMessage,
                                 onAddManual = viewModel::addManualApplication,
                                 onUpdateStatus = viewModel::updateApplicationStatus,
                                 onUpdateContact = viewModel::updateApplicationContact,
@@ -251,7 +326,22 @@ private fun WazifatiApp(viewModel: MainViewModel) {
                         }
 
                         composable(ROUTE_PROFILE) {
-                            ProfileScreen()
+                            ProfileScreen(
+                                userProfile = userProfile,
+                                coverLetterAiState = coverLetterAiState,
+                                interviewPrepState = interviewPrepState,
+                                coachAdviceState = coachAdviceState,
+                                onGenerateSmartLetter = viewModel::generateSmartCoverLetter,
+                                onGenerateInterviewPrep = viewModel::generateInterviewPrep,
+                                onAskCareerCoach = viewModel::askCareerCoach,
+                                onSaveProfile = viewModel::saveUserProfile,
+                                onSignOut = {
+                                    signOut(
+                                        credentialManager = credentialManager,
+                                        scope = scope
+                                    )
+                                }
+                            )
                         }
                     }
                 }

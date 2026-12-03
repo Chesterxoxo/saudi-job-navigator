@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 60 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.linkedin is string && data.linkedin.size() <= 300 &&
+             data.city is string && data.city.size() <= 100 &&
+             (!('customRoles' in data) || (
+               data.customRoles is list &&
+               data.customRoles.size() <= 25 &&
+               (data.customRoles.size() == 0 || data.customRoles[0] is string)
+             ));
+    }
+
+    function isValidJobApplication(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.role is string && data.role.size() >= 1 && data.role.size() <= 120 &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 80 &&
+             data.company is string && data.company.size() <= 120 &&
+             data.url is string && data.url.size() <= 1000 &&
+             data.email is string && data.email.size() <= 200 &&
+             data.phone is string && data.phone.size() <= 60 &&
+             data.status is string && data.status in ['opened', 'applied', 'contacted', 'interview', 'offer', 'rejected'] &&
+             data.notes is string && data.notes.size() <= 1000;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'phone', 'email', 'linkedin', 'city', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'email', 'linkedin', 'city', 'customRoles', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /applications/{applicationId} {
+        allow get: if isOwner(userId) && isValidId(applicationId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(applicationId) &&
+                         incoming().keys().hasAll(['userId', 'role', 'source', 'company', 'url', 'email', 'phone', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'role', 'source', 'company', 'url', 'email', 'phone', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidJobApplication(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(applicationId) &&
+                         isValidJobApplication(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['company', 'role', 'email', 'phone', 'url', 'notes', 'status', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(applicationId);
+      }
+    }
+  }
+}

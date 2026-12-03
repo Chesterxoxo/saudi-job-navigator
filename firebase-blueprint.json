@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated job seeker profile and custom job roles synced per user",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name used in applications and cover letters"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Phone/WhatsApp number"
+        },
+        "email": {
+          "type": "string",
+          "description": "Contact email address"
+        },
+        "linkedin": {
+          "type": "string",
+          "description": "LinkedIn profile URL"
+        },
+        "city": {
+          "type": "string",
+          "description": "Base city in Saudi Arabia"
+        },
+        "customRoles": {
+          "type": "array",
+          "description": "Bounded list of custom job title chips added by the user"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on last update (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "phone",
+        "email",
+        "linkedin",
+        "city",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Tracked job search or manual job application belonging to a user",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "role": {
+          "type": "string",
+          "description": "Target job title"
+        },
+        "source": {
+          "type": "string",
+          "description": "Job board or manual source name"
+        },
+        "company": {
+          "type": "string",
+          "description": "Company name"
+        },
+        "url": {
+          "type": "string",
+          "description": "Job listing or search deep link URL"
+        },
+        "email": {
+          "type": "string",
+          "description": "Recruiter or company email"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Recruiter or company WhatsApp/phone number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["opened", "applied", "contacted", "interview", "offer", "rejected"],
+          "description": "Application pipeline stage"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional notes"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on last update (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "role",
+        "source",
+        "company",
+        "url",
+        "email",
+        "phone",
+        "status",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile and custom role preferences isolated by userId"
+    },
+    "/users/{userId}/applications/{applicationId}": {
+      "schema": {
+        "$ref": "#/entities/JobApplication"
+      },
+      "description": "User-scoped job applications and opened job searches"
+    }
+  }
+}

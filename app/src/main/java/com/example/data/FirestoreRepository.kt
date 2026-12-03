@@ -1,0 +1,322 @@
+package com.example.data
+
+import com.example.domain.JobNavigatorCatalog
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class FirestoreRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+
+    fun observeApplications(userId: String): Flow<List<JobApplication>> {
+        if (userId.isBlank()) return emptyFlow()
+        val path = "users/$userId/applications"
+        return db.collection("users").document(userId).collection("applications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    JobApplication::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val exceptionToLog = firestoreError ?: (error as? Exception)
+                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                    handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                }
+                throw error
+            }
+    }
+
+    fun observeUserProfile(userId: String): Flow<UserProfileDoc?> {
+        if (userId.isBlank()) return emptyFlow()
+        val path = "users/$userId"
+        return db.collection("users").document(userId)
+            .snapshots()
+            .map { snapshot ->
+                if (snapshot.exists()) {
+                    snapshot.toObject(
+                        UserProfileDoc::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                } else {
+                    null
+                }
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val exceptionToLog = firestoreError ?: (error as? Exception)
+                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                    handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                }
+                throw error
+            }
+    }
+
+    suspend fun ensureUserProfile(
+        defaultName: String,
+        defaultEmail: String
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            val snapshot = docRef.get().await()
+            if (!snapshot.exists()) {
+                val payload = mapOf(
+                    "userId" to uid,
+                    "name" to defaultName.ifBlank { JobNavigatorCatalog.profile.name }.take(100),
+                    "phone" to JobNavigatorCatalog.profile.phone.take(60),
+                    "email" to defaultEmail.ifBlank { JobNavigatorCatalog.profile.email }.take(200),
+                    "linkedin" to JobNavigatorCatalog.profile.linkedin.take(300),
+                    "city" to JobNavigatorCatalog.profile.city.take(100),
+                    "customRoles" to emptyList<String>(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUserProfile(
+        name: String,
+        phone: String,
+        email: String,
+        linkedin: String,
+        city: String
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "name" to name.trim().take(100),
+                    "phone" to phone.trim().take(60),
+                    "email" to email.trim().take(200),
+                    "linkedin" to linkedin.trim().take(300),
+                    "city" to city.trim().take(100),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCustomRoles(customRoles: List<String>): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("users").document(uid)
+            docPath = docRef.path
+            val sanitized = customRoles
+                .map { it.trim().take(60) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(25)
+            docRef.update(
+                mapOf(
+                    "customRoles" to sanitized,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addIfUrlNotTracked(
+        role: String,
+        source: String,
+        url: String
+    ): Result<Unit> {
+        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications"
+        return try {
+            val uid = requireUserId()
+            val cleanUrl = url.trim().take(1000)
+            val collectionRef = db.collection("users").document(uid).collection("applications")
+            colPath = collectionRef.path
+
+            if (cleanUrl.isNotEmpty()) {
+                val existing = collectionRef.whereEqualTo("url", cleanUrl).limit(1).get().await()
+                if (!existing.isEmpty) {
+                    return Result.success(Unit)
+                }
+            }
+
+            val docRef = collectionRef.document()
+            val payload = mapOf(
+                "userId" to uid,
+                "role" to role.trim().ifBlank { "Sales Specialist" }.take(120),
+                "source" to source.trim().ifBlank { "Search" }.take(80),
+                "company" to "",
+                "url" to cleanUrl,
+                "email" to "",
+                "phone" to "",
+                "status" to ApplicationStatus.OPENED.key,
+                "notes" to "",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, colPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addManualApplication(
+        company: String,
+        role: String,
+        email: String,
+        phone: String,
+        url: String
+    ): Result<Unit> {
+        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications"
+        return try {
+            val uid = requireUserId()
+            val collectionRef = db.collection("users").document(uid).collection("applications")
+            val docRef = collectionRef.document()
+            colPath = docRef.path
+
+            val payload = mapOf(
+                "userId" to uid,
+                "role" to role.trim().ifBlank { "Sales Specialist" }.take(120),
+                "source" to "يدوي",
+                "company" to company.trim().take(120),
+                "url" to url.trim().take(1000),
+                "email" to email.trim().take(200),
+                "phone" to phone.trim().take(60),
+                "status" to ApplicationStatus.APPLIED.key,
+                "notes" to "",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, colPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateApplicationStatus(
+        applicationId: String,
+        newStatus: ApplicationStatus
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
+        return try {
+            val uid = requireUserId()
+            require(applicationId.isNotBlank()) { "Application ID must not be blank" }
+            val docRef = db.collection("users").document(uid)
+                .collection("applications").document(applicationId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "status" to newStatus.key,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateApplicationContact(
+        applicationId: String,
+        email: String,
+        phone: String
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
+        return try {
+            val uid = requireUserId()
+            require(applicationId.isNotBlank()) { "Application ID must not be blank" }
+            val docRef = db.collection("users").document(uid)
+                .collection("applications").document(applicationId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "email" to email.trim().take(200),
+                    "phone" to phone.trim().take(60),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteApplication(applicationId: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
+        return try {
+            val uid = requireUserId()
+            require(applicationId.isNotBlank()) { "Application ID must not be blank" }
+            val docRef = db.collection("users").document(uid)
+                .collection("applications").document(applicationId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+}

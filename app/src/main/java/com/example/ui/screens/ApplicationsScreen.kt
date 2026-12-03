@@ -24,15 +24,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -43,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,29 +55,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.data.ApplicationEntity
+import com.example.ai.AiStreamState
 import com.example.data.ApplicationStatus
+import com.example.data.JobApplication
 import com.example.domain.JobNavigatorCatalog
+import com.example.domain.UserProfile
 import com.example.ui.ExternalActions
+import com.example.ui.UiState
+import com.google.firebase.Timestamp
 import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
 fun ApplicationsScreen(
-    applications: List<ApplicationEntity>,
+    applicationsState: UiState<List<JobApplication>>,
+    userProfile: UserProfile,
+    outreachAiStates: Map<String, AiStreamState>,
+    onGenerateOutreach: (JobApplication, Boolean) -> Unit,
     onAddManual: (company: String, role: String, email: String, phone: String, url: String) -> Unit,
-    onUpdateStatus: (ApplicationEntity, ApplicationStatus) -> Unit,
-    onUpdateContact: (ApplicationEntity, String, String) -> Unit,
-    onMarkContacted: (ApplicationEntity) -> Unit,
+    onUpdateStatus: (JobApplication, ApplicationStatus) -> Unit,
+    onUpdateContact: (JobApplication, String, String) -> Unit,
+    onMarkContacted: (JobApplication) -> Unit,
     onDelete: (String) -> Unit,
     onStartSearching: () -> Unit,
     modifier: Modifier = Modifier
@@ -86,265 +99,317 @@ fun ApplicationsScreen(
     var phoneInput by remember { mutableStateOf("") }
     var urlInput by remember { mutableStateOf("") }
 
-    val filtered = remember(applications, selectedFilter) {
-        if (selectedFilter == null) applications
-        else applications.filter { it.statusEnum == selectedFilter }
-    }
-
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Text(
-                text = stringResource(R.string.applications_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+    when (applicationsState) {
+        is UiState.Loading -> {
+            Box(
+                modifier = modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            }
         }
 
-        // 3 Stat Counters
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        is UiState.Error -> {
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                listOf(
-                    ApplicationStatus.APPLIED,
-                    ApplicationStatus.INTERVIEW,
-                    ApplicationStatus.OFFER
-                ).forEach { st ->
-                    val count = applications.count { it.statusEnum == st }
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = count.toString(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = st.label,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = applicationsState.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
         }
 
-        // Add Manual Job Toggle + Form
-        item {
-            Column {
-                Button(
-                    onClick = { showAddForm = !showAddForm },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .testTag("toggle_add_job_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+        is UiState.Success -> {
+            val applications = applicationsState.data
+            val filtered = remember(applications, selectedFilter) {
+                if (selectedFilter == null) applications
+                else applications.filter { it.statusEnum == selectedFilter }
+            }
+
+            LazyColumn(
+                modifier = modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
                     Text(
-                        text = stringResource(R.string.add_manual_job),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                        text = stringResource(R.string.applications_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
-                AnimatedVisibility(visible = showAddForm) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                // 3 Stat Counters
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = companyInput,
-                                onValueChange = { if (it.length <= 100) companyInput = it },
-                                label = { Text("اسم الشركة *") },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("manual_company_input"),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            OutlinedTextField(
-                                value = roleInput,
-                                onValueChange = { if (it.length <= 200) roleInput = it },
-                                label = { Text("المسمى الوظيفي") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            OutlinedTextField(
-                                value = emailInput,
-                                onValueChange = { if (it.length <= 200) emailInput = it },
-                                label = { Text("إيميل التوظيف") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            OutlinedTextField(
-                                value = phoneInput,
-                                onValueChange = { if (it.length <= 200) phoneInput = it },
-                                label = { Text("رقم واتساب / هاتف") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            OutlinedTextField(
-                                value = urlInput,
-                                onValueChange = { if (it.length <= 200) urlInput = it },
-                                label = { Text("رابط الإعلان") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            Button(
-                                onClick = {
-                                    if (companyInput.trim().isNotEmpty()) {
-                                        onAddManual(
-                                            companyInput,
-                                            roleInput,
-                                            emailInput,
-                                            phoneInput,
-                                            urlInput
-                                        )
-                                        companyInput = ""
-                                        emailInput = ""
-                                        phoneInput = ""
-                                        urlInput = ""
-                                        showAddForm = false
-                                    }
-                                },
-                                enabled = companyInput.trim().isNotEmpty(),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .testTag("save_manual_job_button"),
-                                shape = RoundedCornerShape(12.dp)
+                        listOf(
+                            ApplicationStatus.APPLIED,
+                            ApplicationStatus.INTERVIEW,
+                            ApplicationStatus.OFFER
+                        ).forEach { st ->
+                            val count = applications.count { it.statusEnum == st }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                             ) {
-                                Text(stringResource(R.string.save_btn))
+                                Column(
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = st.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // Status Filter Row
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterPill(
-                    label = stringResource(R.string.filter_all),
-                    selected = selectedFilter == null,
-                    onClick = { selectedFilter = null }
-                )
-                ApplicationStatus.entries.forEach { st ->
-                    FilterPill(
-                        label = st.label,
-                        selected = selectedFilter == st,
-                        onClick = { selectedFilter = st }
-                    )
-                }
-            }
-        }
-
-        if (filtered.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.WorkOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.empty_apps_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.empty_apps_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
+                // Add Manual Job Toggle + Form
+                item {
+                    Column {
                         Button(
-                            onClick = onStartSearching,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            onClick = { showAddForm = !showAddForm },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("toggle_add_job_button"),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.tertiary,
+                                contentColor = MaterialTheme.colorScheme.onTertiary
+                            )
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Search,
+                                imageVector = Icons.Default.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.start_searching_btn))
+                            Text(
+                                text = stringResource(R.string.add_manual_job),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        AnimatedVisibility(visible = showAddForm) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = companyInput,
+                                        onValueChange = { if (it.length <= 120) companyInput = it },
+                                        label = { Text("اسم الشركة *") },
+                                        singleLine = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("manual_company_input"),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = roleInput,
+                                        onValueChange = { if (it.length <= 120) roleInput = it },
+                                        label = { Text("المسمى الوظيفي") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = emailInput,
+                                        onValueChange = { if (it.length <= 200) emailInput = it },
+                                        label = { Text("إيميل التوظيف") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = phoneInput,
+                                        onValueChange = { if (it.length <= 60) phoneInput = it },
+                                        label = { Text("رقم واتساب / هاتف") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = urlInput,
+                                        onValueChange = { if (it.length <= 1000) urlInput = it },
+                                        label = { Text("رابط الإعلان") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            if (companyInput.trim().isNotEmpty()) {
+                                                onAddManual(
+                                                    companyInput,
+                                                    roleInput,
+                                                    emailInput,
+                                                    phoneInput,
+                                                    urlInput
+                                                )
+                                                companyInput = ""
+                                                emailInput = ""
+                                                phoneInput = ""
+                                                urlInput = ""
+                                                showAddForm = false
+                                            }
+                                        },
+                                        enabled = companyInput.trim().isNotEmpty(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .testTag("save_manual_job_button"),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text(stringResource(R.string.save_btn))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            items(filtered, key = { it.id }) { app ->
-                ApplicationCard(
-                    app = app,
-                    onUpdateStatus = { newStatus -> onUpdateStatus(app, newStatus) },
-                    onUpdateContact = { email, phone -> onUpdateContact(app, email, phone) },
-                    onMarkContacted = { onMarkContacted(app) },
-                    onDelete = { onDelete(app.id) }
-                )
+
+                // Status Filter Row
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterPill(
+                            label = stringResource(R.string.filter_all),
+                            selected = selectedFilter == null,
+                            onClick = { selectedFilter = null }
+                        )
+                        ApplicationStatus.entries.forEach { st ->
+                            FilterPill(
+                                label = st.label,
+                                selected = selectedFilter == st,
+                                onClick = { selectedFilter = st }
+                            )
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WorkOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.empty_apps_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.empty_apps_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = onStartSearching,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.start_searching_btn))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { app ->
+                        ApplicationCard(
+                            app = app,
+                            userProfile = userProfile,
+                            aiOutreachState = outreachAiStates[app.id] ?: AiStreamState.Idle,
+                            onGenerateOutreach = { isFollowUp -> onGenerateOutreach(app, isFollowUp) },
+                            onUpdateStatus = { newStatus -> onUpdateStatus(app, newStatus) },
+                            onUpdateContact = { email, phone -> onUpdateContact(app, email, phone) },
+                            onMarkContacted = { onMarkContacted(app) },
+                            onDelete = { onDelete(app.id) }
+                        )
+                    }
+                }
             }
         }
     }
@@ -382,7 +447,10 @@ private fun FilterPill(
 
 @Composable
 private fun ApplicationCard(
-    app: ApplicationEntity,
+    app: JobApplication,
+    userProfile: UserProfile,
+    aiOutreachState: AiStreamState,
+    onGenerateOutreach: (Boolean) -> Unit,
     onUpdateStatus: (ApplicationStatus) -> Unit,
     onUpdateContact: (String, String) -> Unit,
     onMarkContacted: () -> Unit,
@@ -394,13 +462,20 @@ private fun ApplicationCard(
     var emailDraft by remember(app.id, app.email) { mutableStateOf(app.email) }
     var phoneDraft by remember(app.id, app.phone) { mutableStateOf(app.phone) }
 
-    val formattedDate = remember(app.createdAt) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("ar", "SA")).format(Date(app.createdAt))
+    val displayTimestamp = app.updatedAt ?: app.createdAt ?: Timestamp.now()
+    val formattedDate = remember(displayTimestamp) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale("ar", "SA"))
+            .format(displayTimestamp.toDate())
     }
 
-    val subject = "Application – ${app.role} – ${JobNavigatorCatalog.profile.name}"
-    val body = JobNavigatorCatalog.coverLetter(app.role, app.company.ifBlank { null })
-    val follow = JobNavigatorCatalog.followUpLetter(app.role, app.company.ifBlank { null })
+    val subject = "Application – ${app.role} – ${userProfile.name}"
+    val aiDraftText = when (aiOutreachState) {
+        is AiStreamState.Success -> aiOutreachState.text
+        is AiStreamState.Streaming -> aiOutreachState.text
+        else -> null
+    }
+    val body = aiDraftText ?: JobNavigatorCatalog.coverLetter(app.role, app.company.ifBlank { null }, userProfile)
+    val follow = aiDraftText ?: JobNavigatorCatalog.followUpLetter(app.role, app.company.ifBlank { null }, userProfile)
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -553,8 +628,10 @@ private fun ApplicationCard(
                         OutlinedTextField(
                             value = emailDraft,
                             onValueChange = {
-                                emailDraft = it
-                                onUpdateContact(it, phoneDraft)
+                                if (it.length <= 200) {
+                                    emailDraft = it
+                                    onUpdateContact(it, phoneDraft)
+                                }
                             },
                             label = { Text(stringResource(R.string.company_email_hint)) },
                             singleLine = true,
@@ -565,8 +642,10 @@ private fun ApplicationCard(
                         OutlinedTextField(
                             value = phoneDraft,
                             onValueChange = {
-                                phoneDraft = it
-                                onUpdateContact(emailDraft, it)
+                                if (it.length <= 60) {
+                                    phoneDraft = it
+                                    onUpdateContact(emailDraft, it)
+                                }
                             },
                             label = { Text(stringResource(R.string.company_phone_hint)) },
                             singleLine = true,
@@ -677,6 +756,118 @@ private fun ApplicationCard(
                                 )
                             }
                         )
+
+                        OutlinedButton(
+                            onClick = {
+                                onGenerateOutreach(app.statusEnum != ApplicationStatus.OPENED)
+                            },
+                            enabled = aiOutreachState !is AiStreamState.Loading &&
+                                aiOutreachState !is AiStreamState.Streaming,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .testTag("ai_tailor_message_btn_${app.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = stringResource(R.string.ai_tailor_message_btn),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.ai_tailor_message_btn),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+
+                        when (aiOutreachState) {
+                            is AiStreamState.Loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.ai_generating_label),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            is AiStreamState.Streaming -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = aiOutreachState.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            is AiStreamState.Success -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Text(
+                                                text = aiOutreachState.text,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        TextButton(
+                                            onClick = {
+                                                ExternalActions.copyToClipboard(
+                                                    context,
+                                                    "AI Outreach",
+                                                    aiOutreachState.text
+                                                )
+                                            },
+                                            modifier = Modifier.heightIn(min = 44.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.ai_copy_generated_btn))
+                                        }
+                                    }
+                                }
+                            }
+
+                            is AiStreamState.Error -> {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = aiOutreachState.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+
+                            AiStreamState.Idle -> Unit
+                        }
 
                         Text(
                             text = stringResource(R.string.attach_cv_reminder),

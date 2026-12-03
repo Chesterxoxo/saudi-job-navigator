@@ -178,42 +178,54 @@ object JobNavigatorCatalog {
         "سجّل في جدارات — كثير من الشركات تشترطه."
     )
 
-    fun coverLetter(role: String, company: String? = null): String {
+    fun coverLetter(
+        role: String,
+        company: String? = null,
+        userProfile: UserProfile = profile
+    ): String {
         val cleanCompany = company?.trim()?.takeIf { it.isNotEmpty() }
         val to = if (cleanCompany != null) "the $cleanCompany hiring team" else "Hiring Manager"
         val atCompany = if (cleanCompany != null) " at $cleanCompany" else ""
-        return """
-Dear $to,
-
-I am applying for the $role position$atCompany. I am a B2B Sales and Business Development professional with 7+ years of experience in Saudi Arabia and Egypt, currently a Key Account Manager in Jeddah.
-
-Highlights:
-• Delivered 110–125% of monthly revenue targets at noon Food
-• Onboarded 55+ restaurant-chain branches across Western Saudi Arabia
-• Top 5% of nationwide stc sales achievers in 2023
-• Increased lead-to-close conversion by 22% and cut deal-closing time by 30%
-
-I am based in Jeddah and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.
-
-Best regards,
-${profile.name}
-${profile.phone} | ${profile.email}
-${profile.linkedin}
-        """.trimIndent()
+        val contactLine = listOf(userProfile.phone, userProfile.email)
+            .filter { it.isNotBlank() }
+            .joinToString(" | ")
+        val city = userProfile.city.ifBlank { "Jeddah" }
+        return buildString {
+            appendLine("Dear $to,")
+            appendLine()
+            appendLine("I am applying for the $role position$atCompany. I am a B2B Sales and Business Development professional with 7+ years of experience in Saudi Arabia and Egypt, currently a Key Account Manager in $city.")
+            appendLine()
+            appendLine("Highlights:")
+            appendLine("• Delivered 110–125% of monthly revenue targets at noon Food")
+            appendLine("• Onboarded 55+ restaurant-chain branches across Western Saudi Arabia")
+            appendLine("• Top 5% of nationwide stc sales achievers in 2023")
+            appendLine("• Increased lead-to-close conversion by 22% and cut deal-closing time by 30%")
+            appendLine()
+            appendLine("I am based in $city and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.")
+            appendLine()
+            appendLine("Best regards,")
+            appendLine(userProfile.name.ifBlank { profile.name })
+            if (contactLine.isNotEmpty()) appendLine(contactLine)
+            if (userProfile.linkedin.isNotBlank()) append(userProfile.linkedin)
+        }.trimEnd()
     }
 
-    fun followUpLetter(role: String, company: String? = null): String {
+    fun followUpLetter(
+        role: String,
+        company: String? = null,
+        userProfile: UserProfile = profile
+    ): String {
         val cleanCompany = company?.trim()?.takeIf { it.isNotEmpty() }
         val atCompany = if (cleanCompany != null) " at $cleanCompany" else ""
-        return """
-Dear Hiring Team,
-
-I applied for the $role role$atCompany and wanted to follow up on my application. I remain very interested and available for a call.
-
-Best regards,
-${profile.name}
-${profile.phone}
-        """.trimIndent()
+        return buildString {
+            appendLine("Dear Hiring Team,")
+            appendLine()
+            appendLine("I applied for the $role role$atCompany and wanted to follow up on my application. I remain very interested and available for a call.")
+            appendLine()
+            appendLine("Best regards,")
+            appendLine(userProfile.name.ifBlank { profile.name })
+            if (userProfile.phone.isNotBlank()) append(userProfile.phone)
+        }.trimEnd()
     }
 
     fun gmailLink(to: String, subject: String, body: String): String =

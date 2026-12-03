@@ -61,4 +61,22 @@
     <string name="copy_letter_btn">نسخ الرسالة</string>
     <string name="suggestions_title">اقتراحات لك</string>
     <string name="no_browser_error">تعذر فتح الرابط. يرجى التأكد من وجود متصفح أو تطبيق مناسب.</string>
+    <string name="auth_title">مرحبًا بك في وظيفتي</string>
+    <string name="auth_subtitle">سجّل دخولك بحساب Google لحفظ ومزامنة طلبات التوظيف ورسائل التقديم في السحابة.</string>
+    <string name="sign_in_with_google">تسجيل الدخول بحساب Google</string>
+    <string name="sign_out_btn">تسجيل الخروج</string>
+    <string name="edit_profile_btn">تعديل البيانات</string>
+    <string name="save_profile_btn">حفظ التغييرات</string>
+    <string name="cancel_btn">إلغاء</string>
+    <string name="sync_error_retry">إعادة المحاولة</string>
+    <string name="ai_generate_letter_btn">توليد رسالة ذكية</string>
+    <string name="ai_generating_label">جارٍ التوليد عبر Gemini…</string>
+    <string name="ai_coach_title">المساعد الذكي للتوظيف</string>
+    <string name="ai_coach_subtitle">تحضير أسئلة المقابلة أو استشارة مهنية مخصصة لوظائف السعودية</string>
+    <string name="ai_interview_prep_btn">تحضير أسئلة المقابلة</string>
+    <string name="ai_ask_coach_hint">اسأل عن نصيحة للمقابلة أو تطوير السيرة…</string>
+    <string name="ai_ask_coach_btn">اسأل</string>
+    <string name="ai_company_optional_hint">اسم الشركة (اختياري)</string>
+    <string name="ai_tailor_message_btn">صياغة رسالة ذكية</string>
+    <string name="ai_copy_generated_btn">نسخ النص المولد</string>
 </resources>

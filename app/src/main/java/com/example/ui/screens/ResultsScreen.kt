@@ -68,6 +68,7 @@ private data class SearchTask(
 @Composable
 fun ResultsScreen(
     config: SearchConfigState,
+    userProfile: com.example.domain.UserProfile,
     doneTaskKeys: Set<String>,
     onBackToStart: () -> Unit,
     onGoToApplications: () -> Unit,
@@ -311,7 +312,7 @@ fun ResultsScreen(
                                     ExternalActions.copyToClipboard(
                                         context,
                                         "Cover Letter",
-                                        JobNavigatorCatalog.coverLetter(primaryRole)
+                                        JobNavigatorCatalog.coverLetter(primaryRole, userProfile = userProfile)
                                     )
                                     copied = true
                                 },
@@ -346,8 +347,8 @@ fun ResultsScreen(
                                 onClick = {
                                     val url = JobNavigatorCatalog.gmailLink(
                                         to = "",
-                                        subject = "Application – $primaryRole – ${JobNavigatorCatalog.profile.name}",
-                                        body = JobNavigatorCatalog.coverLetter(primaryRole)
+                                        subject = "Application – $primaryRole – ${userProfile.name}",
+                                        body = JobNavigatorCatalog.coverLetter(primaryRole, userProfile = userProfile)
                                     )
                                     ExternalActions.openUrl(context, url)
                                 },
