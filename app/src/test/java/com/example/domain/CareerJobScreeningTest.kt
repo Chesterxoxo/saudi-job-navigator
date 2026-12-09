@@ -128,7 +128,7 @@ class CareerJobScreeningTest {
                 "Account Manager",
                 "Example Co.",
                 "Riyadh, Saudi Arabia",
-                "شرط الجنسية السعودية غير مطلوب لهذا الدور"
+                "هذا الشرط غير مطلوب: للسعوديين فقط"
             )
         )
 
