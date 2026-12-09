@@ -37,6 +37,8 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
     var provider by rememberSaveable { mutableStateOf(store.selectedProvider) }
     var message by rememberSaveable { mutableStateOf("") }
     var keyExists by remember { mutableStateOf(store.hasApiKey) }
+    var jsearchApiKey by remember { mutableStateOf("") }
+    var jsearchKeyExists by remember { mutableStateOf(store.hasJSearchApiKey) }
     val foundryLooksConfigured = FoundrySettingsStore.isSupportedEndpoint(endpoint) && deployment.isNotBlank() && keyExists
     var isTesting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -143,6 +145,56 @@ fun AiSettingsScreen(store: FoundrySettingsStore) {
             enabled = foundryLooksConfigured && !isTesting
         ) {
             Text(if (isTesting) "جارٍ الاختبار…" else "اختبار اتصال Foundry")
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("الوظائف المباشرة عبر JSearch", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "أدخل مفتاح RapidAPI الخاص بك لتفعيل البحث المباشر. يُخزَّن مشفّرًا على هذا الجهاز ويُرسل إلى RapidAPI عند البحث؛ لا يُضمَّن مفتاح مطوّر مشترك، وقد يُستخرج مفتاحك من جهاز مخترق أو مروّت.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = jsearchApiKey,
+                    onValueChange = { jsearchApiKey = it },
+                    label = {
+                        Text(if (jsearchKeyExists) "مفتاح JSearch جديد (اتركه فارغًا للاحتفاظ بالمحفوظ)" else "مفتاح JSearch الشخصي")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            try {
+                                store.saveJSearchApiKey(jsearchApiKey)
+                                jsearchApiKey = ""
+                                jsearchKeyExists = store.hasJSearchApiKey
+                                message = "تم حفظ مفتاح JSearch على هذا الجهاز."
+                            } catch (e: Exception) {
+                                message = e.localizedMessage ?: "تعذّر حفظ مفتاح JSearch."
+                            }
+                        },
+                        enabled = jsearchApiKey.isNotBlank()
+                    ) { Text("حفظ مفتاح JSearch") }
+                    OutlinedButton(
+                        onClick = {
+                            store.clearJSearchApiKey()
+                            jsearchKeyExists = false
+                            jsearchApiKey = ""
+                            message = "تم حذف مفتاح JSearch المحفوظ."
+                        },
+                        enabled = jsearchKeyExists
+                    ) { Text("حذف المفتاح") }
+                }
+                Text(
+                    if (jsearchKeyExists) "يوجد مفتاح محفوظ ومشفّر على هذا الجهاز." else "لا يوجد مفتاح JSearch محفوظ؛ سيظل البحث المباشر معطّلًا.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         OutlinedButton(

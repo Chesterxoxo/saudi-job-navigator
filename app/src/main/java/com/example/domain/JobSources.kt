@@ -189,7 +189,7 @@ object JobNavigatorCatalog {
         "في LinkedIn فعّل «Open to Work» وتنبيهات الوظائف لكل مسمى.",
         "أرسل رسالة قصيرة لمسؤول التوظيف بعد التقديم مباشرة.",
         "تابع بعد 5–7 أيام إن لم يصلك رد — زر «Gmail: متابعة» في طلباتي.",
-        "اذكر أرقامك: 110–125% من التارجت، Top 5% في stc.",
+        "استخدم إنجازات وأرقامًا موثّقة من خبرتك أنت فقط.",
         "سجّل في جدارات — كثير من الشركات تشترطه."
     )
 
@@ -204,24 +204,17 @@ object JobNavigatorCatalog {
         val contactLine = listOf(userProfile.phone, userProfile.email)
             .filter { it.isNotBlank() }
             .joinToString(" | ")
-        val city = userProfile.city.ifBlank { "Jeddah" }
         return buildString {
             appendLine("Dear $to,")
             appendLine()
-            appendLine("I am applying for the $role position$atCompany. I am a B2B Sales and Business Development professional with 7+ years of experience in Saudi Arabia and Egypt, currently a Key Account Manager in $city.")
+            appendLine("I am writing to express my interest in the $role position$atCompany. I would welcome the opportunity to discuss how my background and skills may fit your needs.")
             appendLine()
-            appendLine("Highlights:")
-            appendLine("• Delivered 110–125% of monthly revenue targets at noon Food")
-            appendLine("• Onboarded 55+ restaurant-chain branches across Western Saudi Arabia")
-            appendLine("• Top 5% of nationwide stc sales achievers in 2023")
-            appendLine("• Increased lead-to-close conversion by 22% and cut deal-closing time by 30%")
-            appendLine()
-            appendLine("I am based in $city and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.")
+            appendLine("Thank you for your consideration.")
             appendLine()
             appendLine("Best regards,")
-            appendLine(userProfile.name.ifBlank { profile.name })
+            if (userProfile.name.isNotBlank()) appendLine(userProfile.name.trim())
             if (contactLine.isNotEmpty()) appendLine(contactLine)
-            if (userProfile.linkedin.isNotBlank()) append(userProfile.linkedin)
+            if (userProfile.linkedin.isNotBlank()) append(userProfile.linkedin.trim())
         }.trimEnd()
     }
 
@@ -235,7 +228,7 @@ object JobNavigatorCatalog {
         return buildString {
             appendLine("Dear Hiring Team,")
             appendLine()
-            appendLine("I applied for the $role role$atCompany and wanted to follow up on my application. I remain very interested and available for a call.")
+            appendLine("I am following up regarding my interest in the $role role$atCompany. I would appreciate any update you can share and would welcome the opportunity to discuss the position.")
             appendLine()
             appendLine("Best regards,")
             appendLine(userProfile.name.ifBlank { profile.name })

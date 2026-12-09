@@ -2,8 +2,6 @@ name: Android CI
 
 on:
   push:
-    branches:
-      - main
   pull_request:
     types:
       - opened
@@ -30,6 +28,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Career Operations regression tests
+        run: python -m unittest -v test_career_ops.py test_chimera_job_pipeline.py test_chimera_api.py
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install Firestore rules test dependencies
+        run: npm ci
+
+      - name: Run Firestore security rules tests
+        run: npm run test:firestore
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3

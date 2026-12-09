@@ -1,6 +1,5 @@
 package com.example.data
 
-import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -28,14 +27,16 @@ sealed interface LiveJobFeedState {
     data class Error(val message: String) : LiveJobFeedState
 }
 
-class JobSearchClient {
+class JobSearchClient(
+    private val apiKeyProvider: () -> String = { "" }
+) {
 
     suspend fun fetchSaudiJobs(
         roles: List<String>,
         cityId: String
     ): LiveJobFeedState {
-        val apiKey = BuildConfig.JSEARCH_API_KEY.trim()
-        if (apiKey.isEmpty() || apiKey == "JSEARCH_API_KEY_DEFAULT_VALUE") {
+        val apiKey = apiKeyProvider().trim()
+        if (apiKey.isEmpty()) {
             return LiveJobFeedState.MissingApiKey
         }
 
@@ -68,7 +69,7 @@ class JobSearchClient {
 
                 if (statusCode !in 200..299) {
                     val errorHint = when (statusCode) {
-                        401, 403 -> "مفتاح JSEARCH_API_KEY غير صالح أو منتهي الصلاحية ($statusCode)."
+                        401, 403 -> "مفتاح JSearch الشخصي غير صالح أو منتهي الصلاحية ($statusCode)."
                         429 -> "تم تجاوز الحد المجاني لطلبات JSearch مؤقتًا (429)."
                         else -> "تعذر جلب الوظائف الحية (رمز $statusCode)."
                     }

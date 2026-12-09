@@ -25,9 +25,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Device-local Foundry settings. The API key is encrypted with a non-exportable
- * Android Keystore AES-GCM key. For public distribution, prefer an authenticated
- * server-side proxy: a client-held key can still be accessed on a compromised device.
+ * Device-local AI provider settings. Provider keys are encrypted with a non-exportable
+ * Android Keystore AES-GCM key. Client-held keys can still be accessed on a compromised device;
+ * public services should prefer an authenticated server-side proxy with per-user rate limits.
  */
 class FoundrySettingsStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -37,6 +37,7 @@ class FoundrySettingsStore(context: Context) {
     val deployment: String get() = prefs.getString(KEY_DEPLOYMENT, DEFAULT_DEPLOYMENT).orEmpty()
     val selectedProvider: String get() = prefs.getString(KEY_PROVIDER, PROVIDER_GEMINI).orEmpty()
     val hasApiKey: Boolean get() = !prefs.getString(KEY_ENCRYPTED_API_KEY, null).isNullOrBlank()
+    val hasJSearchApiKey: Boolean get() = !prefs.getString(KEY_ENCRYPTED_JSEARCH_API_KEY, null).isNullOrBlank()
 
     fun isFoundryConfigured(): Boolean =
         isSupportedEndpoint(endpoint) && deployment.isNotBlank() && readApiKey().isNotBlank()
@@ -81,12 +82,25 @@ class FoundrySettingsStore(context: Context) {
         prefs.edit().putString(KEY_PROVIDER, provider).apply()
     }
 
+    fun readApiKey(): String = readSecret(KEY_ENCRYPTED_API_KEY)
+
     fun clearApiKey() {
         prefs.edit().remove(KEY_ENCRYPTED_API_KEY).apply()
     }
 
-    fun readApiKey(): String {
-        val stored = prefs.getString(KEY_ENCRYPTED_API_KEY, null) ?: return ""
+    fun readJSearchApiKey(): String = readSecret(KEY_ENCRYPTED_JSEARCH_API_KEY)
+
+    fun saveJSearchApiKey(value: String) {
+        require(value.isNotBlank()) { "Enter your own JSearch API key." }
+        saveSecret(KEY_ENCRYPTED_JSEARCH_API_KEY, value.trim())
+    }
+
+    fun clearJSearchApiKey() {
+        prefs.edit().remove(KEY_ENCRYPTED_JSEARCH_API_KEY).apply()
+    }
+
+    private fun readSecret(preferenceKey: String): String {
+        val stored = prefs.getString(preferenceKey, null) ?: return ""
         return try {
             val packed = Base64.decode(stored, Base64.NO_WRAP)
             require(packed.size > GCM_IV_BYTES)
@@ -96,18 +110,23 @@ class FoundrySettingsStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
         } catch (_: Exception) {
-            clearApiKey()
+            prefs.edit().remove(preferenceKey).apply()
             ""
         }
     }
 
     private fun saveApiKey(value: String) {
         require(value.length <= 4096) { "API key is too long." }
+        saveSecret(KEY_ENCRYPTED_API_KEY, value)
+    }
+
+    private fun saveSecret(preferenceKey: String, value: String) {
+        require(value.length <= 4096) { "API key is too long." }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         prefs.edit()
-            .putString(KEY_ENCRYPTED_API_KEY, Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP))
+            .putString(preferenceKey, Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP))
             .apply()
     }
 
@@ -140,6 +159,7 @@ class FoundrySettingsStore(context: Context) {
         private const val KEY_DEPLOYMENT = "foundry_deployment"
         private const val KEY_PROVIDER = "selected_provider"
         private const val KEY_ENCRYPTED_API_KEY = "foundry_api_key_encrypted"
+        private const val KEY_ENCRYPTED_JSEARCH_API_KEY = "jsearch_api_key_encrypted"
         private const val KEY_ALIAS = "wazifati_foundry_aes_key"
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
