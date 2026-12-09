@@ -104,7 +104,8 @@ object CareerJobScreening {
                 duplicateKey(candidate.company, candidate.title), reasons)
         }
 
-        val matchingTerms = targetRoleTerms.filter { normalize(it) in title }
+        val paddedTitle = " $title "
+        val matchingTerms = targetRoleTerms.filter { " ${normalize(it)} " in paddedTitle }
         if (matchingTerms.isEmpty()) {
             reasons += "المسمى لا يطابق عائلة المبيعات أو تطوير الأعمال أو إدارة الحسابات بوضوح"
             return JobScreeningResult(ScreeningDecision.NEEDS_MANUAL_REVIEW, 20,
