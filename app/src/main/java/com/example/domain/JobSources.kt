@@ -226,7 +226,7 @@ object JobNavigatorCatalog {
             if (verifiedHighlights.isNotEmpty()) {
                 appendLine()
                 appendLine("Highlights:")
-                verifiedHighlights.forEach(::appendLine)
+                verifiedHighlights.forEach { appendLine(it) }
             }
             appendLine()
             appendLine("I am based in $city and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.")
