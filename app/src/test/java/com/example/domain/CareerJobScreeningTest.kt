@@ -1,0 +1,63 @@
+package com.example.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CareerJobScreeningTest {
+
+    @Test
+    fun acceptsSaudiB2bSalesRoleForReview() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                title = "Enterprise B2B Sales Manager",
+                company = "Example Co.",
+                location = "Riyadh, Saudi Arabia",
+                description = "Manage strategic accounts and partnerships"
+            )
+        )
+
+        assertEquals(ScreeningDecision.ELIGIBLE_FOR_REVIEW, result.decision)
+        assertTrue(result.score >= 75)
+        assertTrue(result.duplicateKey.isNotBlank())
+    }
+
+    @Test
+    fun excludesFemaleOnlyRoles() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("Sales Executive", "Example Co.", "Jeddah, Saudi Arabia",
+                "Female candidates only")
+        )
+
+        assertEquals(ScreeningDecision.EXCLUDED, result.decision)
+    }
+
+    @Test
+    fun excludesSaudiNationalsOnlyRoles() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("Account Manager", "Example Co.", "Riyadh",
+                "Saudi nationals only")
+        )
+
+        assertEquals(ScreeningDecision.EXCLUDED, result.decision)
+    }
+
+    @Test
+    fun asksForReviewWhenLocationIsNotKnownToBeSaudi() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("Sales Executive", "Example Co.", "Remote")
+        )
+
+        assertEquals(ScreeningDecision.NEEDS_MANUAL_REVIEW, result.decision)
+    }
+
+    @Test
+    fun duplicateKeyIgnoresCaseAndPunctuation() {
+        val first = CareerJobScreening.duplicateKey("Example, Inc.", "Sales Manager")
+        val second = CareerJobScreening.duplicateKey("EXAMPLE INC", "sales-manager")
+
+        assertEquals(first, second)
+        assertFalse(first.isBlank())
+    }
+}
