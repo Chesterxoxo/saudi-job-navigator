@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/career-operations-pipeline-v1
   pull_request:
     types:
       - opened
@@ -19,7 +20,6 @@ permissions:
 
 jobs:
   android:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
