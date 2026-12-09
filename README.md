@@ -36,7 +36,7 @@ The GitHub Actions build can use the `GOOGLE_SERVICES_JSON_B64` repository secre
 
 ### JSearch (optional)
 
-The optional JSearch key can be supplied through the existing Secrets Gradle Plugin configuration. Keep local `.env` files out of Git.
+Configure live JSearch access in **AI → JSearch** using your own RapidAPI key. The key is encrypted with Android Keystore and stored only on that device; no developer/shared JSearch key is compiled into the APK. The key is sent to RapidAPI when you request live listings and can be extracted from a compromised or rooted device while the app is in use. For a broadly distributed product, prefer an authenticated server-side proxy with per-user rate limits.
 
 ### Release signing
 
@@ -49,12 +49,28 @@ Debug builds use Gradle's standard local debug signing configuration. Release bu
 
 Do not commit a keystore or its passwords. Without release signing values, the release APK is unsigned and is not ready for installation.
 
+## Career Operations evaluation (experimental, not wired into app UI)
+
+The Python Career Operations Engine and local ingestion pipeline are deterministic screening and record-keeping components; they do not submit applications or contact employers. `PATH_A_AUTO` means eligibility checks passed only. Every external action still requires explicit user approval and a separate confirmation record.
+
+Run the regression suite with:
+
+```bash
+python3 -m unittest -v test_career_ops.py test_chimera_job_pipeline.py test_chimera_api.py
+```
+
+The optional HTTP evaluation API binds to `127.0.0.1` by default, exposes only `/health` and authenticated `/career/evaluate`, and requires a `CHIMERA_API_TOKEN` of at least 32 characters. Generate and provide the token through a secret manager or secure local environment; never commit it. The included server is plain HTTP and is not suitable for direct remote exposure. Remote use requires a properly configured HTTPS-terminating reverse proxy, network controls, and secret provisioning. The Android client class is not yet connected to a screen or given a production token provider/backend URL.
+
+The ingestion pipeline uses the Career Operations database directly and keeps rejected or invalid listings out of the jobs table. Its batch idempotency keys are durable; an interrupted batch is intentionally left marked for operator review rather than replayed automatically. Optional CHIMERA orchestration runtime modules are not included, so this is not a verified end-to-end CHIMERA OS integration.
+
 ## Safe application workflow
 
-The application prepares content and opens the official application destination. It does not silently submit job applications. Review generated answers and confirm each application yourself.
+The Android application prepares content and opens the official application destination. It does not silently submit job applications. Review generated answers and confirm each application yourself.
 
 ## Development notes
 
+- Run the Firestore rules suite with `npm ci && npm run test:firestore` (requires JDK 17 for the emulator).
+- Run Android checks with `./gradlew :app:testDebugUnitTest :app:assembleDebug`.
 - Keep personal contact details in the user's private profile, not in source code.
 - Never commit API keys, Firebase configuration, signing keys, or local environment files.
 - Generated Gradle caches and build outputs are ignored.

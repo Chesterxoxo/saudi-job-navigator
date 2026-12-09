@@ -35,6 +35,10 @@ dist-ssr
 *.sw?
 
 
+# Python generated output
+__pycache__/
+*.py[cod]
+
 # Android / Gradle generated output
 .gradle/
 **/build/

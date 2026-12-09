@@ -28,7 +28,6 @@ class FirestoreRepository(
 
     fun observeApplications(userId: String): Flow<List<JobApplication>> {
         if (userId.isBlank()) return emptyFlow()
-        val path = "users/$userId/applications"
         return db.collection("users").document(userId).collection("applications")
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .snapshots()
@@ -45,7 +44,7 @@ class FirestoreRepository(
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
                 if (exceptionToLog != null && auth.currentUser?.uid == userId) {
-                    handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    handleFirestoreError(exceptionToLog, OperationType.LIST)
                 }
                 throw error
             }
@@ -53,7 +52,6 @@ class FirestoreRepository(
 
     fun observeUserProfile(userId: String): Flow<UserProfileDoc?> {
         if (userId.isBlank()) return emptyFlow()
-        val path = "users/$userId"
         return db.collection("users").document(userId)
             .snapshots()
             .map { snapshot ->
@@ -73,7 +71,7 @@ class FirestoreRepository(
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
                 if (exceptionToLog != null && auth.currentUser?.uid == userId) {
-                    handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    handleFirestoreError(exceptionToLog, OperationType.GET)
                 }
                 throw error
             }
@@ -83,11 +81,9 @@ class FirestoreRepository(
         defaultName: String,
         defaultEmail: String
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
-            docPath = docRef.path
             val snapshot = docRef.get().await()
             if (!snapshot.exists()) {
                 val payload = mapOf(
@@ -110,7 +106,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, docPath)
+            handleFirestoreError(e, OperationType.WRITE)
             Result.failure(e)
         }
     }
@@ -125,11 +121,9 @@ class FirestoreRepository(
         dailyGoalTarget: Int,
         recommendationLang: String
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
-            docPath = docRef.path
             val safeLang = if (recommendationLang in listOf("bilingual", "ar", "en")) recommendationLang else "bilingual"
             docRef.update(
                 mapOf(
@@ -148,17 +142,15 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
 
     suspend fun updateRecommendationLanguage(languageKey: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
-            docPath = docRef.path
             val safeLang = if (languageKey in listOf("bilingual", "ar", "en")) languageKey else "bilingual"
             docRef.update(
                 mapOf(
@@ -170,17 +162,15 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
 
     suspend fun updateCustomRoles(customRoles: List<String>): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
-            docPath = docRef.path
             val sanitized = customRoles
                 .map { it.trim().take(60) }
                 .filter { it.isNotEmpty() }
@@ -196,7 +186,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
@@ -215,12 +205,10 @@ class FirestoreRepository(
         source: String,
         url: String
     ): Result<Unit> {
-        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications"
         return try {
             val uid = requireUserId()
             val cleanUrl = url.trim().take(1000)
             val collectionRef = db.collection("users").document(uid).collection("applications")
-            colPath = collectionRef.path
 
             if (cleanUrl.isNotEmpty()) {
                 // Legacy records used random document IDs; check them before the stable-ID transaction.
@@ -260,7 +248,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, colPath)
+            handleFirestoreError(e, OperationType.CREATE)
             Result.failure(e)
         }
     }
@@ -293,11 +281,9 @@ class FirestoreRepository(
         notes: String = "",
         initialStatus: ApplicationStatus = ApplicationStatus.OPENED
     ): Result<String> {
-        var colPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications"
         return try {
             val uid = requireUserId()
             val collectionRef = db.collection("users").document(uid).collection("applications")
-            colPath = collectionRef.path
             val cleanUrl = url.trim().take(1000)
 
             if (cleanUrl.isNotEmpty()) {
@@ -315,7 +301,6 @@ class FirestoreRepository(
             } else {
                 collectionRef.document()
             }
-            colPath = docRef.path
 
             val payload = mapOf(
                 "userId" to uid,
@@ -351,7 +336,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, colPath)
+            handleFirestoreError(e, OperationType.CREATE)
             Result.failure(e)
         }
     }
@@ -360,13 +345,11 @@ class FirestoreRepository(
         applicationId: String,
         newStatus: ApplicationStatus
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
         return try {
             val uid = requireUserId()
             require(applicationId.isNotBlank()) { "Application ID must not be blank" }
             val docRef = db.collection("users").document(uid)
                 .collection("applications").document(applicationId)
-            docPath = docRef.path
             docRef.update(
                 mapOf(
                     "status" to newStatus.key,
@@ -377,7 +360,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
@@ -387,13 +370,11 @@ class FirestoreRepository(
         email: String,
         phone: String
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
         return try {
             val uid = requireUserId()
             require(applicationId.isNotBlank()) { "Application ID must not be blank" }
             val docRef = db.collection("users").document(uid)
                 .collection("applications").document(applicationId)
-            docPath = docRef.path
             docRef.update(
                 mapOf(
                     "email" to email.trim().take(200),
@@ -405,7 +386,7 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
@@ -414,13 +395,11 @@ class FirestoreRepository(
         applicationId: String,
         notes: String
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
         return try {
             val uid = requireUserId()
             require(applicationId.isNotBlank()) { "Application ID must not be blank" }
             val docRef = db.collection("users").document(uid)
                 .collection("applications").document(applicationId)
-            docPath = docRef.path
             docRef.update(
                 mapOf(
                     "notes" to notes.trim().take(1000),
@@ -431,25 +410,23 @@ class FirestoreRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            handleFirestoreError(e, OperationType.UPDATE)
             Result.failure(e)
         }
     }
 
     suspend fun deleteApplication(applicationId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/applications/$applicationId"
         return try {
             val uid = requireUserId()
             require(applicationId.isNotBlank()) { "Application ID must not be blank" }
             val docRef = db.collection("users").document(uid)
                 .collection("applications").document(applicationId)
-            docPath = docRef.path
             docRef.delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
+            handleFirestoreError(e, OperationType.DELETE)
             Result.failure(e)
         }
     }

@@ -1,0 +1,12 @@
+{
+  "name": "saudi-job-navigator-rules-tests",
+  "private": true,
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "15.38.1"
+  },
+  "scripts": {
+    "test:firestore": "firebase emulators:exec --only firestore --project demo-no-project \"node --test firestore.test.js\""
+  }
+}

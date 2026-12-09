@@ -75,6 +75,7 @@ import com.example.ai.JobIntelligenceRouter
 import com.example.auth.authStateFlow
 import com.example.auth.signOut
 import com.example.data.FirestoreRepository
+import com.example.data.JobSearchClient
 import com.example.domain.JobNavigatorCatalog
 import com.example.ui.ExternalActions
 import com.example.ui.MainViewModel
@@ -207,6 +208,7 @@ private fun AppContent(
                         val aiSettings = FoundrySettingsStore(app)
                         MainViewModel(
                             repository = FirestoreRepository(db),
+                            jobSearchClient = JobSearchClient { aiSettings.readJSearchApiKey() },
                             currentUserId = uid,
                             userDisplayName = user.displayName.orEmpty(),
                             userEmail = user.email.orEmpty(),
