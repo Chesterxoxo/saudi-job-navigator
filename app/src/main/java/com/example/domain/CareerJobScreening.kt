@@ -68,6 +68,38 @@ object CareerJobScreening {
         else "$normalizedCompany|$normalizedTitle"
     }
 
+    private fun containsUnnegatedRestriction(text: String, terms: List<String>): Boolean {
+        val normalizedText = " $text "
+        val negationsBefore = listOf(
+            "not", "is not", "are not", "isn't", "aren't", "no longer",
+            "not restricted to", "not limited to",
+            "ليس", "ليست", "غير", "لا يشترط", "لا يقتصر", "غير مخصص", "غير مقتصر"
+        ).map { normalize(it) }
+        val negationsAfter = listOf(
+            "is not required", "are not required", "isn't required",
+            "غير مطلوب", "ليس شرطا", "ليست شرطا"
+        ).map { normalize(it) }
+
+        return terms.any { rawTerm ->
+            val term = normalize(rawTerm)
+            var from = 0
+            while (true) {
+                val index = normalizedText.indexOf(" $term ", from)
+                if (index < 0) break
+                val prefix = normalizedText.substring((index - 36).coerceAtLeast(0), index).trimEnd()
+                val suffixStart = index + term.length + 2
+                val suffix = normalizedText.substring(
+                    suffixStart, (suffixStart + 28).coerceAtMost(normalizedText.length)
+                ).trimStart()
+                val negatedBefore = negationsBefore.any { prefix.endsWith(it) }
+                val negatedAfter = negationsAfter.any { suffix.startsWith(it) }
+                if (!negatedBefore && !negatedAfter) return@any true
+                from = index + term.length + 2
+            }
+            false
+        }
+    }
+
     fun screen(candidate: JobCandidate): JobScreeningResult {
         val title = normalize(candidate.title)
         val location = normalize(candidate.location)
@@ -75,13 +107,13 @@ object CareerJobScreening {
             .joinToString(" "))
         val reasons = mutableListOf<String>()
 
-        if (femaleOnlyTerms.any { normalize(it) in text }) {
+        if (containsUnnegatedRestriction(text, femaleOnlyTerms)) {
             reasons += "إعلان مخصص للنساء فقط"
             return JobScreeningResult(ScreeningDecision.EXCLUDED, 0,
                 duplicateKey(candidate.company, candidate.title), reasons)
         }
 
-        if (saudiOnlyTerms.any { normalize(it) in text }) {
+        if (containsUnnegatedRestriction(text, saudiOnlyTerms)) {
             reasons += "الإعلان يشترط الجنسية السعودية فقط"
             return JobScreeningResult(ScreeningDecision.EXCLUDED, 0,
                 duplicateKey(candidate.company, candidate.title), reasons)
@@ -92,7 +124,8 @@ object CareerJobScreening {
             "الرياض", "جدة", "الدمام", "الخبر", "مكة", "المدينة", "الطائف", "تبوك")
             .any { normalize(it) in location }
 
-        if (outsideSaudiTerms.any { normalize(it) == location || location.startsWith(normalize(it) + " ") }) {
+        val paddedLocation = " $location "
+        if (outsideSaudiTerms.any { " ${normalize(it)} " in paddedLocation }) {
             reasons += "الموقع خارج السعودية"
             return JobScreeningResult(ScreeningDecision.EXCLUDED, 0,
                 duplicateKey(candidate.company, candidate.title), reasons)
