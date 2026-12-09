@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - feature/career-operations-pipeline-v1
+      - "feature/**"
   pull_request:
     types:
       - opened
@@ -13,6 +13,7 @@ on:
       - ready_for_review
     branches:
       - main
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
