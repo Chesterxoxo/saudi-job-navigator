@@ -81,14 +81,6 @@ object JobNavigatorCatalog {
             }
         ),
         JobSource(
-            id = "naukrigulf",
-            name = "Naukri Gulf",
-            note = "وظائف الخليج",
-            buildUrl = { r, _ ->
-                "https://www.naukrigulf.com/${slug(r)}-jobs-in-saudi-arabia"
-            }
-        ),
-        JobSource(
             id = "google",
             name = "Google",
             note = "بحث Google للوظائف من كل المواقع",

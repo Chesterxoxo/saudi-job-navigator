@@ -133,8 +133,8 @@ class FoundrySettingsStore(context: Context) {
     companion object {
         const val PROVIDER_GEMINI = "gemini"
         const val PROVIDER_FOUNDRY = "foundry"
-        const val DEFAULT_ENDPOINT = "https://chesterxonlineagentai-resource.openai.azure.com/openai/v1"
-        const val DEFAULT_DEPLOYMENT = ""
+        const val DEFAULT_ENDPOINT = "https://career-ops-foundry.openai.azure.com/openai/v1"
+        const val DEFAULT_DEPLOYMENT = "career-ops-model"
         private const val PREFS_NAME = "wazifati_ai_provider"
         private const val KEY_ENDPOINT = "foundry_endpoint"
         private const val KEY_DEPLOYMENT = "foundry_deployment"
