@@ -204,7 +204,7 @@ object JobNavigatorCatalog {
         val contactLine = listOf(userProfile.phone, userProfile.email)
             .filter { it.isNotBlank() }
             .joinToString(" | ")
-        val city = userProfile.city.ifBlank { "Jeddah" }
+        val city = userProfile.city.trim()
         val verifiedSummary = userProfile.cvSummary.lowercase()
         val verifiedHighlights = buildList {
             if (verifiedSummary.contains("noon") &&
@@ -222,14 +222,18 @@ object JobNavigatorCatalog {
         return buildString {
             appendLine("Dear $to,")
             appendLine()
-            appendLine("I am applying for the $role position$atCompany. I am a B2B Sales and Business Development professional with experience across Saudi Arabia and Egypt, currently working in key account management and open to opportunities across the Kingdom.")
+            appendLine("I am applying for the $role position$atCompany and would welcome the opportunity to discuss how my background aligns with your requirements.")
             if (verifiedHighlights.isNotEmpty()) {
                 appendLine()
                 appendLine("Highlights:")
                 verifiedHighlights.forEach { appendLine(it) }
             }
+            if (city.isNotEmpty()) {
+                appendLine()
+                appendLine("I am based in $city and open to opportunities across KSA.")
+            }
             appendLine()
-            appendLine("I am based in $city and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.")
+            appendLine("I would welcome a short call at your convenience.")
             appendLine()
             appendLine("Best regards,")
             appendLine(userProfile.name.ifBlank { profile.name })
