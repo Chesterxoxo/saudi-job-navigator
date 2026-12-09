@@ -72,8 +72,9 @@ object CareerJobScreening {
         val normalizedText = " $text "
         val negationsBefore = listOf(
             "not", "is not", "are not", "isn't", "aren't", "no longer",
-            "not restricted to", "not limited to",
-            "ليس", "ليست", "غير", "لا يشترط", "لا يقتصر", "غير مخصص", "غير مقتصر"
+            "not restricted to", "not limited to", "not a", "not an", "not the", "not necessarily",
+            "ليس", "ليست", "غير مطلوب", "ليس شرطا", "ليست شرطا", "غير", "لا يشترط",
+            "لا يقتصر", "غير مخصص", "غير مقتصر"
         ).map { normalize(it) }
         val negationsAfter = listOf(
             "is not required", "are not required", "isn't required",
