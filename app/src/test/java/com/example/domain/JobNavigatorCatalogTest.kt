@@ -64,5 +64,7 @@ class JobNavigatorCatalogTest {
 
         assertFalse(letter.contains("@"))
         assertFalse(letter.contains("+966"))
+        assertFalse(letter.contains("currently working in key account management"))
+        assertFalse(letter.contains("My CV is attached"))
     }
 }
