@@ -114,7 +114,7 @@ class CareerJobScreeningTest {
                 "Account Manager",
                 "Example Co.",
                 "Riyadh, Saudi Arabia",
-                "Saudi nationality is not required; all nationalities may apply."
+                "The phrase Saudi nationals only is not a requirement for this role."
             )
         )
 
