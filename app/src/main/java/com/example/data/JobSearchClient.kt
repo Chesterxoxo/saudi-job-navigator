@@ -95,6 +95,19 @@ class JobSearchClient {
                         ).filter { it.isNotEmpty() }.joinToString("، ").ifBlank { "السعودية" }
 
                         val fullDescription = item.optString("job_description").trim()
+                        val screening = CareerJobScreening.screen(
+                            JobCandidate(
+                                title = title,
+                                company = company,
+                                location = city,
+                                description = fullDescription,
+                                url = applyUrl,
+                                source = "JSearch"
+                            )
+                        )
+                        if (screening.decision == com.example.domain.ScreeningDecision.EXCLUDED) {
+                            return@mapNotNull null
+                        }
                         val emailMatch = EMAIL_REGEX.find(fullDescription)?.value.orEmpty()
                         val snippet = fullDescription.replace(Regex("\\s+"), " ").take(220)
                         val postedAt = item.optString("job_posted_at_datetime_utc")
@@ -112,18 +125,6 @@ class JobSearchClient {
                             postedAt = postedAt
                         )
                     }
-                        .filterNot { listing ->
-                            CareerJobScreening.screen(
-                                JobCandidate(
-                                    title = listing.title,
-                                    company = listing.company,
-                                    location = listing.city,
-                                    description = listing.descriptionSnippet,
-                                    url = listing.applyUrl,
-                                    source = "JSearch"
-                                )
-                            ).decision == com.example.domain.ScreeningDecision.EXCLUDED
-                        }
                         .take(12)
                 }
 
