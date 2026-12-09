@@ -205,15 +205,29 @@ object JobNavigatorCatalog {
             .filter { it.isNotBlank() }
             .joinToString(" | ")
         val city = userProfile.city.ifBlank { "Jeddah" }
+        val verifiedSummary = userProfile.cvSummary.lowercase()
+        val verifiedHighlights = buildList {
+            if (verifiedSummary.contains("noon") &&
+                verifiedSummary.contains("110") && verifiedSummary.contains("125")) {
+                add("• Delivered 110–125% of monthly revenue targets at noon Food")
+            }
+            if (verifiedSummary.contains("noon") &&
+                Regex("\\bpromot").containsMatchIn(verifiedSummary)) {
+                add("• Promoted from Business Development Executive to Business Development Manager within nine months at noon Food")
+            }
+            if (verifiedSummary.contains("stc") && verifiedSummary.contains("top 5")) {
+                add("• Ranked among the Top 5% of nationwide stc sales achievers in 2023")
+            }
+        }
         return buildString {
             appendLine("Dear $to,")
             appendLine()
             appendLine("I am applying for the $role position$atCompany. I am a B2B Sales and Business Development professional with experience across Saudi Arabia and Egypt, currently working in key account management and open to opportunities across the Kingdom.")
-            appendLine()
-            appendLine("Highlights:")
-            appendLine("• Delivered 110–125% of monthly revenue targets at noon Food")
-            appendLine("• Promoted from Business Development Executive to Business Development Manager within nine months at noon Food")
-            appendLine("• Ranked among the Top 5% of nationwide stc sales achievers in 2023")
+            if (verifiedHighlights.isNotEmpty()) {
+                appendLine()
+                appendLine("Highlights:")
+                verifiedHighlights.forEach(::appendLine)
+            }
             appendLine()
             appendLine("I am based in $city and open to opportunities across KSA. My CV is attached. I would welcome a short call at your convenience.")
             appendLine()
