@@ -1,0 +1,19 @@
+name: Runner Provisioning Probe
+
+on:
+  push:
+    branches:
+      - feature/career-operations-pipeline-v1
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify hosted runner allocation
+        run: |
+          echo "GitHub-hosted runner allocated successfully."
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
