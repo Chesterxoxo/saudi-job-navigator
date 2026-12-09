@@ -1,6 +1,8 @@
 package com.example.data
 
 import com.example.BuildConfig
+import com.example.domain.CareerJobScreening
+import com.example.domain.JobCandidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -109,7 +111,20 @@ class JobSearchClient {
                             descriptionSnippet = snippet,
                             postedAt = postedAt
                         )
-                    }.take(12)
+                    }
+                        .filterNot { listing ->
+                            CareerJobScreening.screen(
+                                JobCandidate(
+                                    title = listing.title,
+                                    company = listing.company,
+                                    location = listing.city,
+                                    description = listing.descriptionSnippet,
+                                    url = listing.applyUrl,
+                                    source = "JSearch"
+                                )
+                            ).decision == com.example.domain.ScreeningDecision.EXCLUDED
+                        }
+                        .take(12)
                 }
 
                 LiveJobFeedState.Success(listings)
