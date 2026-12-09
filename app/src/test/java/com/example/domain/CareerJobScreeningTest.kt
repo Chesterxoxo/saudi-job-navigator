@@ -53,6 +53,29 @@ class CareerJobScreeningTest {
     }
 
     @Test
+    fun descriptionMentionOfSaudiCustomersDoesNotProveJobLocation() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                title = "Sales Executive",
+                company = "Example Co.",
+                location = "Remote",
+                description = "The role serves customers in Saudi Arabia"
+            )
+        )
+
+        assertEquals(ScreeningDecision.NEEDS_MANUAL_REVIEW, result.decision)
+    }
+
+    @Test
+    fun excludesArabicFemaleOnlyWording() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("مندوبة مبيعات", "Example Co.", "جدة", "مطلوب موظفات فقط")
+        )
+
+        assertEquals(ScreeningDecision.EXCLUDED, result.decision)
+    }
+
+    @Test
     fun duplicateKeyIgnoresCaseAndPunctuation() {
         val first = CareerJobScreening.duplicateKey("Example, Inc.", "Sales Manager")
         val second = CareerJobScreening.duplicateKey("EXAMPLE INC", "sales-manager")
