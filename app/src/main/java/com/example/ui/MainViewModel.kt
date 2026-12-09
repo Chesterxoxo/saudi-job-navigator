@@ -18,6 +18,7 @@ import com.example.data.LiveJobFeedState
 import com.example.data.LiveJobListing
 import com.example.data.UserProfileDoc
 import com.example.domain.ApplicationNudge
+import com.example.domain.CareerJobScreening
 import com.example.domain.DailyGoalProgress
 import com.example.domain.JobNavigatorCatalog
 import com.example.domain.NudgeEvaluator
@@ -949,10 +950,28 @@ class MainViewModel(
         liveFeedJob?.cancel()
         liveFeedJob = viewModelScope.launch {
             _liveJobFeedState.value = LiveJobFeedState.Loading
-            _liveJobFeedState.value = jobSearchClient.fetchSaudiJobs(
+            val fetched = jobSearchClient.fetchSaudiJobs(
                 roles = searchConfig.value.selectedRoles,
                 cityId = searchConfig.value.selectedCityId
             )
+            _liveJobFeedState.value = if (fetched is LiveJobFeedState.Success) {
+                val tracked = (applicationsState.value as? UiState.Success)?.data.orEmpty()
+                val trackedKeys = tracked.mapNotNull { app ->
+                    CareerJobScreening.duplicateKey(app.company, app.role).takeIf { it.isNotBlank() }
+                }.toSet()
+                val trackedUrls = tracked.map { it.url.trim().trimEnd('/') }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+                LiveJobFeedState.Success(
+                    fetched.jobs.filterNot { job ->
+                        val key = CareerJobScreening.duplicateKey(job.company, job.title)
+                        val url = job.applyUrl.trim().trimEnd('/')
+                        (key.isNotBlank() && key in trackedKeys) || (url.isNotBlank() && url in trackedUrls)
+                    }
+                )
+            } else {
+                fetched
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 package com.example.data
 
 import com.example.BuildConfig
+import com.example.domain.CareerJobScreening
+import com.example.domain.JobCandidate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -93,6 +95,19 @@ class JobSearchClient {
                         ).filter { it.isNotEmpty() }.joinToString("، ").ifBlank { "السعودية" }
 
                         val fullDescription = item.optString("job_description").trim()
+                        val screening = CareerJobScreening.screen(
+                            JobCandidate(
+                                title = title,
+                                company = company,
+                                location = city,
+                                description = fullDescription,
+                                url = applyUrl,
+                                source = "JSearch"
+                            )
+                        )
+                        if (screening.decision == com.example.domain.ScreeningDecision.EXCLUDED) {
+                            return@mapNotNull null
+                        }
                         val emailMatch = EMAIL_REGEX.find(fullDescription)?.value.orEmpty()
                         val snippet = fullDescription.replace(Regex("\\s+"), " ").take(220)
                         val postedAt = item.optString("job_posted_at_datetime_utc")
@@ -109,7 +124,8 @@ class JobSearchClient {
                             descriptionSnippet = snippet,
                             postedAt = postedAt
                         )
-                    }.take(12)
+                    }
+                        .take(12)
                 }
 
                 LiveJobFeedState.Success(listings)

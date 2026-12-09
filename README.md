@@ -58,3 +58,14 @@ The application prepares content and opens the official application destination.
 - Keep personal contact details in the user's private profile, not in source code.
 - Never commit API keys, Firebase configuration, signing keys, or local environment files.
 - Generated Gradle caches and build outputs are ignored.
+
+## Career operations screening
+
+The deterministic `CareerJobScreening` domain service is used as a first-pass hard-exclusion gate for live JSearch listings:
+- Explicit female-only and Saudi-national-only listings are excluded.
+- A role is eligible for review only when the title matches the commercial target families and the listing location explicitly identifies Saudi Arabia.
+- Unknown location or unclear role fit is classified as manual review by the domain service; missing facts are never inferred.
+- The normalized company/title key supports duplicate detection by the application workflow.
+- Screening is advisory and does not submit applications. User review and submission remain required.
+
+The first follow-up reminder is scheduled from day 8. The operating cadence allows a second and final follow-up around days 18–21; the app currently provides reminders and does not automatically send messages.
