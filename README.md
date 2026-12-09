@@ -61,10 +61,10 @@ The application prepares content and opens the official application destination.
 
 ## Career operations screening
 
-The deterministic `CareerJobScreening` domain service is a first-pass gate for imported listings:
+The deterministic `CareerJobScreening` domain service is used as a first-pass hard-exclusion gate for live JSearch listings:
 - Explicit female-only and Saudi-national-only listings are excluded.
 - A role is eligible for review only when the title matches the commercial target families and the listing location explicitly identifies Saudi Arabia.
-- Unknown location or unclear role fit is routed to manual review; missing facts are never inferred.
+- Unknown location or unclear role fit is classified as manual review by the domain service; missing facts are never inferred.
 - The normalized company/title key supports duplicate detection by the application workflow.
 - Screening is advisory and does not submit applications. User review and submission remain required.
 
