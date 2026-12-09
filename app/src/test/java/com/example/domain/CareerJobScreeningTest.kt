@@ -85,6 +85,54 @@ class CareerJobScreeningTest {
     }
 
     @Test
+    fun excludesForeignCountryWhenCityComesFirst() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("Sales Manager", "Example Co.", "Dubai, United Arab Emirates")
+        )
+
+        assertEquals(ScreeningDecision.EXCLUDED, result.decision)
+    }
+
+    @Test
+    fun doesNotExcludeNegatedFemaleOnlyMention() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                "Sales Executive",
+                "Example Co.",
+                "Jeddah, Saudi Arabia",
+                "This position is not female only."
+            )
+        )
+
+        assertEquals(ScreeningDecision.ELIGIBLE_FOR_REVIEW, result.decision)
+    }
+
+    @Test
+    fun doesNotExcludeNegatedSaudiNationalityMention() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                "Account Manager",
+                "Example Co.",
+                "Riyadh, Saudi Arabia",
+                "Saudi nationality is not required; all nationalities may apply."
+            )
+        )
+
+        assertEquals(ScreeningDecision.ELIGIBLE_FOR_REVIEW, result.decision)
+    }
+
+    @Test
+    fun stillExcludesRestrictionMentionedAfterLongDescriptionPrefix() {
+        val longDescription = "A".repeat(300) + " Female candidates only."
+
+        val result = CareerJobScreening.screen(
+            JobCandidate("Sales Executive", "Example Co.", "Jeddah, Saudi Arabia", longDescription)
+        )
+
+        assertEquals(ScreeningDecision.EXCLUDED, result.decision)
+    }
+
+    @Test
     fun duplicateKeyIgnoresCaseAndPunctuation() {
         val first = CareerJobScreening.duplicateKey("Example, Inc.", "Sales Manager")
         val second = CareerJobScreening.duplicateKey("EXAMPLE INC", "sales-manager")
