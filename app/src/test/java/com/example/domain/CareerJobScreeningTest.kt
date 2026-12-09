@@ -44,6 +44,15 @@ class CareerJobScreeningTest {
     }
 
     @Test
+    fun doesNotTreatSalesforceAsSalesRole() {
+        val result = CareerJobScreening.screen(
+            JobCandidate("Salesforce Administrator", "Example Co.", "Riyadh, Saudi Arabia")
+        )
+
+        assertEquals(ScreeningDecision.NEEDS_MANUAL_REVIEW, result.decision)
+    }
+
+    @Test
     fun asksForReviewWhenLocationIsNotKnownToBeSaudi() {
         val result = CareerJobScreening.screen(
             JobCandidate("Sales Executive", "Example Co.", "Remote")
