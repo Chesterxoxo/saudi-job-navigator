@@ -79,6 +79,7 @@ object CareerJobScreening {
         val negationsAfter = listOf(
             "is not required", "are not required", "isn't required",
             "is not a requirement", "is not mandatory", "not a requirement",
+            "is not a restriction", "is not restricted", "not a restriction",
             "غير مطلوب", "ليس شرطا", "ليست شرطا"
         ).map { normalize(it) }
 
