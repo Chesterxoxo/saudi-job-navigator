@@ -122,6 +122,34 @@ class CareerJobScreeningTest {
     }
 
     @Test
+    fun doesNotExcludeArabicSaudiNationalityMentionNegatedAsNotRequired() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                "Account Manager",
+                "Example Co.",
+                "Riyadh, Saudi Arabia",
+                "شرط الجنسية السعودية غير مطلوب لهذا الدور"
+            )
+        )
+
+        assertEquals(ScreeningDecision.ELIGIBLE_FOR_REVIEW, result.decision)
+    }
+
+    @Test
+    fun doesNotExcludeFemaleOnlyPhraseWhenExplicitlyNotARestriction() {
+        val result = CareerJobScreening.screen(
+            JobCandidate(
+                "Sales Executive",
+                "Example Co.",
+                "Jeddah, Saudi Arabia",
+                "Female only is not a restriction for this position."
+            )
+        )
+
+        assertEquals(ScreeningDecision.ELIGIBLE_FOR_REVIEW, result.decision)
+    }
+
+    @Test
     fun stillExcludesRestrictionMentionedAfterLongDescriptionPrefix() {
         val longDescription = "A".repeat(300) + " Female candidates only."
 
