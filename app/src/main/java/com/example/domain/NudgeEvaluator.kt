@@ -209,5 +209,5 @@ object NudgeEvaluator {
         )
     }
 
-    private const val FOLLOW_UP_THRESHOLD_DAYS = 5
+    private const val FOLLOW_UP_THRESHOLD_DAYS = 8
 }
