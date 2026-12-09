@@ -33,17 +33,18 @@ object CareerJobScreening {
     private val targetRoleTerms = listOf(
         "sales", "business development", "account manager", "key account",
         "account executive", "partnership", "commercial", "client manager",
-        "relationship manager", "sales consultant", "sales representative"
+        "relationship manager", "sales consultant", "sales representative",
+        "sales development", "business development representative", "bdm", "bdr", "kam"
     )
 
     private val femaleOnlyTerms = listOf(
         "female only", "women only", "ladies only", "female candidates only",
-        "للنساء فقط", "للإناث فقط", "نساء فقط"
+        "للنساء فقط", "للسيدات فقط", "للاناث فقط", "للإناث فقط", "نساء فقط", "سيدات فقط", "مطلوب موظفات فقط"
     )
 
     private val saudiOnlyTerms = listOf(
         "saudi nationals only", "saudis only", "saudi national only",
-        "for saudi nationals only", "سعوديين فقط", "للسعوديين فقط",
+        "for saudi nationals only", "سعوديين فقط", "السعوديين فقط", "للسعوديين فقط", "سعودي الجنسية فقط",
         "للمواطنين السعوديين فقط"
     )
 
@@ -89,7 +90,7 @@ object CareerJobScreening {
         val locationIsSaudi = listOf("saudi arabia", "ksa", "riyadh", "jeddah", "dammam",
             "khobar", "mecca", "makkah", "medina", "madinah", "taif", "tabuk",
             "الرياض", "جدة", "الدمام", "الخبر", "مكة", "المدينة", "الطائف", "تبوك")
-            .any { normalize(it) in location || normalize(it) in text }
+            .any { normalize(it) in location }
 
         if (outsideSaudiTerms.any { normalize(it) == location || location.startsWith(normalize(it) + " ") }) {
             reasons += "الموقع خارج السعودية"
